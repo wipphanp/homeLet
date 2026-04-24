@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+
+{% block content %}
+<section class="relative py-24 overflow-hidden bg-earth-50">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
+        <div class="text-center max-w-4xl mx-auto">
+            <h1 class="text-5xl md:text-7xl font-bold text-forest-900 serif-heading leading-tight mb-8">
+                Your <span class="text-forest-600">HomeTruth</span> <br>Verdict Awaits.
+            </h1>
+            <p class="text-xl text-gray-600 mb-12 leading-relaxed">
+                The most sophisticated financial intelligence platform for Indian home buyers. 
+                Go beyond EMIs—evaluate affordability, liquidity, and long-term stability in minutes.
+            </p>
+            <div class="flex flex-col sm:flex-row gap-4 justify-center">
+                <a href="/evaluate" class="btn-primary text-lg px-12 py-5">
+                    Start Your Evaluation
+                    <svg class="ml-2 w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"></path></svg>
+                </a>
+                <a href="#how-it-works" class="btn-secondary text-lg px-12 py-5">
+                    How it Works
+                </a>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Decorative background elements -->
+    <div class="absolute top-0 right-0 -translate-y-1/2 translate-x-1/4 w-96 h-96 bg-forest-100 rounded-full blur-3xl opacity-30"></div>
+    <div class="absolute bottom-0 left-0 translate-y-1/2 -translate-x-1/4 w-96 h-96 bg-earth-200 rounded-full blur-3xl opacity-50"></div>
+</section>
+
+<section id="how-it-works" class="py-24 bg-white">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="text-center mb-16">
+            <h2 class="text-3xl font-bold text-forest-900 serif-heading">Intelligent Decision Making</h2>
+            <div class="mt-2 w-24 h-1 bg-forest-600 mx-auto rounded-full"></div>
+        </div>
+        
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-12">
+            <div class="card p-10 hover:border-forest-500 transition-colors group">
+                <div class="w-14 h-14 bg-forest-50 rounded-2xl flex items-center justify-center mb-6 group-hover:bg-forest-100 transition-colors">
+                    <svg class="w-7 h-7 text-forest-700" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z"></path></svg>
+                </div>
+                <h3 class="text-xl font-bold text-forest-900 mb-4 serif-heading">Holistic Costing</h3>
+                <p class="text-gray-600 leading-relaxed">We calculate the true cost of ownership, including GST, stamp duty, registration, and builder-linked payment tranches.</p>
+            </div>
+            
+            <div class="card p-10 hover:border-forest-500 transition-colors group">
+                <div class="w-14 h-14 bg-blue-50 rounded-2xl flex items-center justify-center mb-6 group-hover:bg-blue-100 transition-colors">
+                    <svg class="w-7 h-7 text-blue-700" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"></path></svg>
+                </div>
+                <h3 class="text-xl font-bold text-forest-900 mb-4 serif-heading">Liquidity Analysis</h3>
+                <p class="text-gray-600 leading-relaxed">Our engine simulates your cash flow during the entire payment journey to ensure you never face a liquidity crisis.</p>
+            </div>
+            
+            <div class="card p-10 hover:border-forest-500 transition-colors group">
+                <div class="w-14 h-14 bg-purple-50 rounded-2xl flex items-center justify-center mb-6 group-hover:bg-purple-100 transition-colors">
+                    <svg class="w-7 h-7 text-purple-700" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.040L3 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622l-1.618-3.016z"></path></svg>
+                </div>
+                <h3 class="text-xl font-bold text-forest-900 mb-4 serif-heading">The Verdict</h3>
+                <p class="text-gray-600 leading-relaxed">Receive a definitive BUY, CAUTION, or DO NOT BUY verdict backed by detailed reasoning and actionable financial insights.</p>
+            </div>
+        </div>
+    </div>
+</section>
+{% endblock %}

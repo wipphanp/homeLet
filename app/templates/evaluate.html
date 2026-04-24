@@ -1,0 +1,666 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="max-w-5xl mx-auto py-12 px-4 sm:px-6 lg:px-8">
+    <!-- Progress Indicator -->
+    <div class="mb-12">
+        <div class="flex items-center justify-between mb-4">
+            <span class="text-xs font-bold text-forest-800 uppercase tracking-widest" id="step-label">Step 1 of 6</span>
+            <span class="text-lg font-bold text-forest-900 serif-heading" id="step-title">Property Basics</span>
+        </div>
+        <div class="flex gap-2">
+            <div class="step-pill active" id="pill-1"></div>
+            <div class="step-pill" id="pill-2"></div>
+            <div class="step-pill" id="pill-3"></div>
+            <div class="step-pill" id="pill-4"></div>
+            <div class="step-pill" id="pill-5"></div>
+            <div class="step-pill" id="pill-6"></div>
+        </div>
+    </div>
+
+    <form id="evaluation-form" class="space-y-8">
+        <!-- Step 1: Property Basics -->
+        <div id="step-1" class="step-container">
+            <div class="card p-8 sm:p-12">
+                <h2 class="text-3xl font-bold text-forest-900 mb-8 serif-heading">Property Basics</h2>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+                    <div>
+                        <label class="input-label">Base Property Price (₹)</label>
+                        <input type="number" name="base_price" value="13000000" class="input-field" required>
+                    </div>
+                    <div>
+                        <label class="input-label">Other Charges (₹)</label>
+                        <input type="number" name="other_charges" value="200000" class="input-field">
+                        <p class="text-xs text-gray-500 mt-2">Maintenance, Club, Parking, etc.</p>
+                    </div>
+                    <div>
+                        <label class="input-label">Stamp Duty Rate (%)</label>
+                        <input type="number" name="stamp_duty_rate" value="6" step="0.1" class="input-field">
+                    </div>
+                    <div>
+                        <label class="input-label">Registration Fee (₹)</label>
+                        <input type="number" name="registration_fee" value="40000" class="input-field">
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Step 2: Financial Context -->
+        <div id="step-2" class="step-container hidden">
+            <div class="card p-8 sm:p-12">
+                <h2 class="text-3xl font-bold text-forest-900 mb-8 serif-heading">Financial Context</h2>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+                    <div>
+                        <label class="input-label">Monthly Salary Income (₹)</label>
+                        <input type="number" name="monthly_salary" value="150000" class="input-field" required>
+                    </div>
+                    <div>
+                        <label class="input-label">Other Monthly Income (₹)</label>
+                        <input type="number" name="other_monthly_income" value="0" class="input-field">
+                    </div>
+                    <div>
+                        <label class="input-label">Existing EMIs (₹)</label>
+                        <input type="number" name="existing_emis" value="0" class="input-field">
+                    </div>
+                    <div>
+                        <label class="input-label">Current Monthly Rent (₹)</label>
+                        <input type="number" name="current_monthly_rent" value="25000" class="input-field">
+                    </div>
+                    <div>
+                        <label class="input-label">Current Liquid Savings (₹)</label>
+                        <input type="number" name="liquid_savings" value="2500000" class="input-field" required>
+                    </div>
+                    <div>
+                        <label class="input-label">Monthly Living Expenses (%)</label>
+                        <input type="number" name="monthly_living_expenses_percent" value="35" class="input-field">
+                    </div>
+                    <div>
+                        <label class="input-label">After possession, what happens to rent?</label>
+                        <select name="rent_after_possession" class="input-field">
+                            <option value="stops">Rent stops</option>
+                            <option value="same">Same</option>
+                            <option value="reduces">Reduces to...</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="input-label">Emergency Buffer (Survival Months)</label>
+                        <select name="emergency_buffer_months" class="input-field">
+                            <option value="3-6 months">3-6 months</option>
+                            <option value="Less than 3 months">Less than 3 months</option>
+                            <option value="6-12 months">6-12 months</option>
+                            <option value="More than 12 months">More than 12 months</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="input-label">Your Current Age</label>
+                        <input type="number" name="user_age" value="30" class="input-field">
+                        <p class="text-xs text-gray-500 mt-2">Used for retirement alignment check.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Step 3: Loan -->
+        <div id="step-3" class="step-container hidden">
+            <div class="card p-8 sm:p-12">
+                <h2 class="text-3xl font-bold text-forest-900 mb-8 serif-heading">Loan Details</h2>
+                <div class="space-y-8">
+                    <div>
+                        <label class="input-label">Will you take a home loan?</label>
+                        <div class="flex gap-4">
+                            <button type="button" onclick="setLoan(true)" id="loan-yes" class="flex-1 py-4 rounded-xl border-2 border-forest-800 bg-forest-50 text-forest-800 font-bold">Yes</button>
+                            <button type="button" onclick="setLoan(false)" id="loan-no" class="flex-1 py-4 rounded-xl border-2 border-earth-200 bg-white text-gray-500 font-bold">No</button>
+                        </div>
+                        <input type="hidden" name="take_loan" value="true">
+                    </div>
+                    <div id="loan-fields" class="grid grid-cols-1 md:grid-cols-2 gap-8">
+                        <div>
+                            <label class="input-label">Interest Rate (%)</label>
+                            <input type="number" name="interest_rate" value="8.5" step="0.1" class="input-field">
+                        </div>
+                        <div>
+                            <label class="input-label">Loan Tenure (Years)</label>
+                            <input type="number" name="tenure_years" value="15" class="input-field">
+                        </div>
+                    </div>
+                    <div class="p-4 bg-blue-50 border border-blue-100 rounded-xl flex items-start gap-3">
+                        <svg class="w-5 h-5 text-blue-600 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                        <p class="text-sm text-blue-800 leading-relaxed"><strong>Pre-EMI</strong> is the interest paid on the disbursed loan amount during construction. Full EMI begins only after possession.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Step 4: Payment Journey -->
+        <div id="step-4" class="step-container hidden">
+            <div class="card p-8 sm:p-12">
+                <div class="flex justify-between items-center mb-8">
+                    <h2 class="text-3xl font-bold text-forest-900 serif-heading">Payment Journey</h2>
+                    <button type="button" onclick="addPaymentStep()" class="text-forest-700 font-bold flex items-center gap-2 hover:text-forest-900">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
+                        Add Step
+                    </button>
+                </div>
+                
+                <div id="payment-steps-container" class="space-y-6">
+                    <!-- Dynamic Payment Steps -->
+                </div>
+
+                <div class="mt-12 grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div class="p-6 bg-earth-50 rounded-2xl border border-earth-200">
+                        <h4 class="text-xs font-bold text-earth-800 uppercase tracking-widest mb-2">Property Price Coverage</h4>
+                        <div class="text-2xl font-bold text-forest-900" id="price-coverage">0.0%</div>
+                        <p class="text-xs text-gray-500 mt-1">Percentage of base property price mapped.</p>
+                    </div>
+                    <div class="p-6 bg-earth-50 rounded-2xl border border-earth-200">
+                        <h4 class="text-xs font-bold text-earth-800 uppercase tracking-widest mb-2">Total Cash Coverage</h4>
+                        <div class="text-2xl font-bold text-forest-900" id="cash-coverage">0.0%</div>
+                        <p class="text-xs text-gray-500 mt-1">Percentage of all taxes & charges mapped.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Step 5: Timeline -->
+        <div id="step-5" class="step-container hidden">
+            <div class="card p-8 sm:p-12">
+                <h2 class="text-3xl font-bold text-forest-900 mb-8 serif-heading">Timeline</h2>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-8 mb-12">
+                    <div>
+                        <label class="input-label">Expected Possession Month</label>
+                        <select name="possession_month" class="input-field">
+                            <option value="1">January</option>
+                            <option value="2">February</option>
+                            <option value="3">March</option>
+                            <option value="4">April</option>
+                            <option value="5">May</option>
+                            <option value="6">June</option>
+                            <option value="7">July</option>
+                            <option value="8">August</option>
+                            <option value="9">September</option>
+                            <option value="10">October</option>
+                            <option value="11">November</option>
+                            <option value="12">December</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="input-label">Expected Possession Year</label>
+                        <input type="number" name="possession_year" value="2027" class="input-field">
+                    </div>
+                </div>
+
+                <div class="bg-earth-50 rounded-2xl p-8 border border-earth-200">
+                    <h3 class="text-sm font-bold text-earth-800 uppercase tracking-widest mb-6">Timeline Preview</h3>
+                    <div id="timeline-preview-list" class="space-y-4">
+                        <!-- Preview injected here -->
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Step 6: Verdict -->
+        <div id="step-6" class="step-container hidden">
+            <div id="verdict-content" class="space-y-8">
+                <!-- Verdict injected here -->
+            </div>
+        </div>
+
+        <!-- Navigation -->
+        <div class="flex justify-between items-center pt-12 border-t border-earth-200">
+            <button type="button" id="prev-btn" class="btn-secondary hidden">
+                <svg class="mr-2 w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path></svg>
+                Back
+            </button>
+            <div class="flex-grow"></div>
+            <button type="button" id="next-btn" class="btn-primary">
+                Continue
+                <svg class="ml-2 w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"></path></svg>
+            </button>
+            <button type="submit" id="submit-btn" class="btn-primary hidden px-12">
+                See My HomeTruth Verdict
+            </button>
+        </div>
+    </form>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    let currentStep = 1;
+    const totalSteps = 6;
+    const stepTitles = [
+        "Property Basics", 
+        "Financial Context", 
+        "Loan Details", 
+        "Payment Journey", 
+        "Timeline", 
+        "HomeTruth Verdict"
+    ];
+
+    const form = document.getElementById('evaluation-form');
+    const nextBtn = document.getElementById('next-btn');
+    const prevBtn = document.getElementById('prev-btn');
+    const submitBtn = document.getElementById('submit-btn');
+
+    // Loan toggle
+    function setLoan(active) {
+        document.getElementsByName('take_loan')[0].value = active;
+        const yesBtn = document.getElementById('loan-yes');
+        const noBtn = document.getElementById('loan-no');
+        const loanFields = document.getElementById('loan-fields');
+
+        if (active) {
+            yesBtn.className = "flex-1 py-4 rounded-xl border-2 border-forest-800 bg-forest-50 text-forest-800 font-bold";
+            noBtn.className = "flex-1 py-4 rounded-xl border-2 border-earth-200 bg-white text-gray-500 font-bold";
+            loanFields.classList.remove('hidden');
+        } else {
+            noBtn.className = "flex-1 py-4 rounded-xl border-2 border-forest-800 bg-forest-50 text-forest-800 font-bold";
+            yesBtn.className = "flex-1 py-4 rounded-xl border-2 border-earth-200 bg-white text-gray-500 font-bold";
+            loanFields.classList.add('hidden');
+        }
+    }
+
+    // Payment Journey Logic
+    let paymentSteps = [
+        { id: 1, type: 'Token', source: 'Self', valueType: '% of Property Price', percent: 10, timing: 0 },
+        { id: 2, type: 'Agreement Stage', source: 'Self', valueType: '% of Property Price', percent: 10, timing: 3 },
+        { id: 3, type: 'Construction Tranche', source: 'Loan', valueType: '% of Property Price', percent: 70, timing: 18 },
+        { id: 4, type: 'Stamp Duty + Registration', source: 'Self', valueType: 'Fixed Amount', amount: 0, timing: 3 },
+        { id: 5, type: 'Other Charges', source: 'Self', valueType: 'Fixed Amount', amount: 0, timing: 2 }
+    ];
+
+    function renderPaymentSteps() {
+        const container = document.getElementById('payment-steps-container');
+        container.innerHTML = '';
+        
+        paymentSteps.forEach((step, index) => {
+            const stepEl = document.createElement('div');
+            stepEl.className = "p-6 border border-earth-200 rounded-2xl relative bg-white hover:border-forest-200 transition-colors";
+            stepEl.innerHTML = `
+                <button type="button" onclick="removeStep(${step.id})" class="absolute top-4 right-4 text-gray-400 hover:text-red-500">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                </button>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                        <label class="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Step Type</label>
+                        <select onchange="updateStep(${step.id}, 'type', this.value)" class="w-full font-bold text-forest-900 py-1 bg-transparent focus:outline-none">
+                            <option value="Token" ${step.type === 'Token' ? 'selected' : ''}>Token</option>
+                            <option value="Agreement Stage" ${step.type === 'Agreement Stage' ? 'selected' : ''}>Agreement Stage</option>
+                            <option value="Construction Tranche" ${step.type === 'Construction Tranche' ? 'selected' : ''}>Construction Tranche</option>
+                            <option value="Stamp Duty + Registration" ${step.type === 'Stamp Duty + Registration' ? 'selected' : ''}>Stamp Duty + Registration</option>
+                            <option value="Other Charges" ${step.type === 'Other Charges' ? 'selected' : ''}>Other Charges</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Funding Source</label>
+                        <select onchange="updateStep(${step.id}, 'source', this.value)" class="w-full font-bold text-forest-900 py-1 bg-transparent focus:outline-none">
+                            <option value="Self" ${step.source === 'Self' ? 'selected' : ''}>Self</option>
+                            <option value="Loan" ${step.source === 'Loan' ? 'selected' : ''}>Loan</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Value</label>
+                        <div class="flex items-center gap-2">
+                            <input type="number" value="${step.valueType === '% of Property Price' ? step.percent : step.amount}" 
+                                   onchange="updateStep(${step.id}, '${step.valueType === '% of Property Price' ? 'percent' : 'amount'}', this.value)"
+                                   class="font-bold text-forest-900 py-1 bg-transparent focus:outline-none w-24">
+                            <span class="text-gray-400 font-medium">${step.valueType === '% of Property Price' ? '%' : '₹'}</span>
+                        </div>
+                    </div>
+                    <div>
+                        <label class="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Timing (Months from today)</label>
+                        <input type="number" value="${step.timing}" onchange="updateStep(${step.id}, 'timing', this.value)"
+                               class="w-full font-bold text-forest-900 py-1 bg-transparent focus:outline-none">
+                    </div>
+                </div>
+            `;
+            container.appendChild(stepEl);
+        });
+        updateCoverage();
+    }
+
+    function updateStep(id, field, value) {
+        const step = paymentSteps.find(s => s.id === id);
+        if (field === 'percent' || field === 'amount' || field === 'timing') {
+            step[field] = parseFloat(value);
+        } else {
+            step[field] = value;
+            if (field === 'type' && value === 'Stamp Duty + Registration') {
+                step.valueType = 'Fixed Amount';
+                step.amount = 0;
+            } else if (field === 'type' && value === 'Other Charges') {
+                step.valueType = 'Fixed Amount';
+                step.amount = 0;
+            }
+        }
+        updateCoverage();
+    }
+
+    function addPaymentStep() {
+        paymentSteps.push({
+            id: Date.now(),
+            type: 'Construction Tranche',
+            source: 'Loan',
+            valueType: '% of Property Price',
+            percent: 10,
+            timing: 12
+        });
+        renderPaymentSteps();
+    }
+
+    function removeStep(id) {
+        paymentSteps = paymentSteps.filter(s => s.id !== id);
+        renderPaymentSteps();
+    }
+
+    function updateCoverage() {
+        let propertyMapped = 0;
+        paymentSteps.forEach(s => {
+            if (s.valueType === '% of Property Price') propertyMapped += s.percent;
+        });
+        document.getElementById('price-coverage').innerText = propertyMapped.toFixed(1) + '%';
+        // Simplified cash coverage for UI
+        document.getElementById('cash-coverage').innerText = (propertyMapped > 100 ? 100 : propertyMapped).toFixed(1) + '%';
+    }
+
+    // Wizard Navigation
+    nextBtn.addEventListener('click', () => {
+        if (currentStep < totalSteps - 1) {
+            document.getElementById(`step-${currentStep}`).classList.add('hidden');
+            document.getElementById(`pill-${currentStep}`).classList.remove('active');
+            currentStep++;
+            document.getElementById(`step-${currentStep}`).classList.remove('hidden');
+            document.getElementById(`pill-${currentStep}`).classList.add('active');
+            updateWizardUI();
+        } else if (currentStep === totalSteps - 1) {
+            document.getElementById(`step-${currentStep}`).classList.add('hidden');
+            document.getElementById(`pill-${currentStep}`).classList.remove('active');
+            currentStep++;
+            document.getElementById(`step-${currentStep}`).classList.remove('hidden');
+            document.getElementById(`pill-${currentStep}`).classList.add('active');
+            updateWizardUI();
+            nextBtn.classList.add('hidden');
+            submitBtn.classList.remove('hidden');
+        }
+    });
+
+    prevBtn.addEventListener('click', () => {
+        if (currentStep > 1) {
+            document.getElementById(`step-${currentStep}`).classList.add('hidden');
+            document.getElementById(`pill-${currentStep}`).classList.remove('active');
+            currentStep--;
+            document.getElementById(`step-${currentStep}`).classList.remove('hidden');
+            document.getElementById(`pill-${currentStep}`).classList.add('active');
+            updateWizardUI();
+            
+            if (currentStep < totalSteps) {
+                submitBtn.classList.add('hidden');
+                nextBtn.classList.remove('hidden');
+            }
+        }
+    });
+
+    function updateWizardUI() {
+        document.getElementById('step-label').innerText = `Step ${currentStep} of ${totalSteps}`;
+        document.getElementById('step-title').innerText = stepTitles[currentStep - 1];
+        
+        if (currentStep === 1) prevBtn.classList.add('hidden');
+        else prevBtn.classList.remove('hidden');
+
+        if (currentStep === 5) {
+            updateTimelinePreview();
+        }
+    }
+
+    function updateTimelinePreview() {
+        const preview = document.getElementById('timeline-preview-list');
+        preview.innerHTML = '';
+        paymentSteps.sort((a,b) => a.timing - b.timing).forEach(s => {
+            const el = document.createElement('div');
+            el.className = "flex justify-between items-center text-sm";
+            el.innerHTML = `
+                <div class="flex items-center gap-3">
+                    <div class="w-2 h-2 rounded-full ${s.source === 'Loan' ? 'bg-blue-500' : 'bg-forest-600'}"></div>
+                    <span class="font-medium text-forest-900">${s.type}</span>
+                    <span class="text-gray-400 text-xs">+${s.timing} months</span>
+                </div>
+                <span class="text-gray-500 text-xs uppercase font-bold tracking-tighter">${s.source}</span>
+            `;
+            preview.appendChild(el);
+        });
+    }
+
+    // Submit and Result Display
+    form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const fd = new FormData(form);
+        
+        const payload = {
+            property_details: {
+                base_price: parseFloat(fd.get('base_price')),
+                other_charges: parseFloat(fd.get('other_charges')),
+                stamp_duty_rate: parseFloat(fd.get('stamp_duty_rate')),
+                registration_fee: parseFloat(fd.get('registration_fee'))
+            },
+            financial_context: {
+                monthly_salary: parseFloat(fd.get('monthly_salary')),
+                other_monthly_income: parseFloat(fd.get('other_monthly_income')),
+                existing_emis: parseFloat(fd.get('existing_emis')),
+                current_monthly_rent: parseFloat(fd.get('current_monthly_rent')),
+                liquid_savings: parseFloat(fd.get('liquid_savings')),
+                monthly_living_expenses_percent: parseFloat(fd.get('monthly_living_expenses_percent')),
+                rent_after_possession: fd.get('rent_after_possession'),
+                emergency_buffer_months: fd.get('emergency_buffer_months'),
+                user_age: parseInt(fd.get('user_age'))
+            },
+            loan_details: {
+                take_loan: fd.get('take_loan') === 'true',
+                interest_rate: parseFloat(fd.get('interest_rate')),
+                tenure_years: parseInt(fd.get('tenure_years'))
+            },
+            payment_journey: {
+                steps: paymentSteps.map(s => ({
+                    step_type: s.type,
+                    funding_source: s.source,
+                    value_type: s.valueType,
+                    percent: s.percent,
+                    amount: s.amount,
+                    timing_months: s.timing
+                }))
+            },
+            timeline_details: {
+                possession_month: parseInt(fd.get('possession_month')),
+                possession_year: parseInt(fd.get('possession_year'))
+            }
+        };
+
+        try {
+            const response = await fetch('/api/v1/evaluate/', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            const result = await response.json();
+            displayVerdict(result);
+        } catch (error) {
+            console.error('Error:', error);
+            alert('Failed to evaluate. Please check your inputs.');
+        }
+    });
+
+    function displayVerdict(result) {
+        const container = document.getElementById('verdict-content');
+        submitBtn.classList.add('hidden');
+        
+        let verdictColor = 'text-forest-800';
+        let verdictBg = 'bg-forest-50';
+        let verdictIcon = '✅';
+        
+        if (result.verdict === 'CAUTION') {
+            verdictColor = 'text-amber-800';
+            verdictBg = 'bg-amber-50';
+            verdictIcon = '⚠️';
+        } else if (result.verdict === 'DO NOT BUY') {
+            verdictColor = 'text-red-800';
+            verdictBg = 'bg-red-50';
+            verdictIcon = '❌';
+        }
+
+        const fmt = new Intl.NumberFormat('en-IN', {
+            style: 'currency', currency: 'INR', maximumFractionDigits: 0
+        });
+
+        container.innerHTML = `
+            <div class="${verdictBg} ${verdictColor} p-12 rounded-3xl text-center border-2 border-dashed border-current relative overflow-hidden">
+                <div class="text-6xl mb-6">${verdictIcon}</div>
+                <h2 class="text-5xl font-black mb-4 serif-heading uppercase tracking-tighter">${result.verdict}</h2>
+                <p class="text-xl font-medium opacity-80">HomeTruth Score: ${result.score.toFixed(0)}/100</p>
+                
+                <div class="mt-8 p-4 bg-white bg-opacity-40 rounded-xl inline-block text-sm font-bold">
+                    Peak Monthly Commitment: ${fmt.format(result.monthly_outflow_peak)}
+                </div>
+            </div>
+
+            <!-- Visualization Section -->
+            <div class="card p-8">
+                <h3 class="text-xs font-bold text-earth-800 uppercase tracking-widest mb-6">Payment Journey & Savings Forecast</h3>
+                <div class="h-64">
+                    <canvas id="cashflowChart"></canvas>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+                <div class="card p-8">
+                    <h3 class="text-xs font-bold text-earth-800 uppercase tracking-widest mb-6">Financial Reasoning</h3>
+                    <ul class="space-y-4">
+                        ${result.reasoning.map(r => `
+                            <li class="flex items-start gap-3 text-gray-700">
+                                <svg class="w-5 h-5 text-forest-600 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd"></path></svg>
+                                <span class="text-sm font-medium leading-relaxed">${r}</span>
+                            </li>
+                        `).join('')}
+                    </ul>
+                </div>
+
+                <div class="card p-8">
+                    <h3 class="text-xs font-bold text-red-800 uppercase tracking-widest mb-6">Critical Risks</h3>
+                    <ul class="space-y-4">
+                        ${result.risks.map(r => `
+                            <li class="flex items-start gap-3 text-red-900">
+                                <svg class="w-5 h-5 text-red-500 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clip-rule="evenodd"></path></svg>
+                                <span class="text-sm font-bold leading-relaxed">${r}</span>
+                            </li>
+                        `).join('')}
+                        ${result.risks.length === 0 ? '<li class="text-sm text-forest-700 font-bold">✅ No high-priority risks identified.</li>' : ''}
+                    </ul>
+                </div>
+            </div>
+
+            <!-- Stress Test & Tax Benefits -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+                <div class="card p-8 bg-amber-50 border-amber-100">
+                    <h3 class="text-xs font-bold text-amber-800 uppercase tracking-widest mb-4">Interest Rate Stress Test (+2%)</h3>
+                    <div class="flex justify-between items-end">
+                        <div>
+                            <p class="text-2xl font-black text-amber-900">${fmt.format(result.stress_test.stress_emi)}</p>
+                            <p class="text-xs text-amber-700 mt-1">New estimated EMI</p>
+                        </div>
+                        <div class="text-right">
+                            <p class="text-lg font-bold text-amber-900">+${fmt.format(result.stress_test.emi_increase)}</p>
+                            <p class="text-xs text-amber-700">Monthly Increase</p>
+                        </div>
+                    </div>
+                    <div class="mt-6 pt-6 border-t border-amber-200">
+                        <div class="flex justify-between text-sm">
+                            <span class="text-amber-800">Stress FOIR</span>
+                            <span class="font-bold text-amber-900">${result.stress_test.stress_foir.toFixed(1)}%</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card p-8 bg-blue-50 border-blue-100">
+                    <h3 class="text-xs font-bold text-blue-800 uppercase tracking-widest mb-4">Estimated Tax Benefits (Year 1)</h3>
+                    <div class="space-y-4">
+                        <div class="flex justify-between text-sm">
+                            <span class="text-blue-700">Section 24b (Interest)</span>
+                            <span class="font-bold text-blue-900">${fmt.format(result.tax_benefits.section_24b)}</span>
+                        </div>
+                        <div class="flex justify-between text-sm">
+                            <span class="text-blue-700">Section 80C (Principal)</span>
+                            <span class="font-bold text-blue-900">${fmt.format(result.tax_benefits.section_80c)}</span>
+                        </div>
+                        <div class="pt-4 border-t border-blue-200 flex justify-between items-center">
+                            <span class="text-blue-800 font-bold">Monthly Net Saving</span>
+                            <span class="text-xl font-black text-blue-900">${fmt.format(result.tax_benefits.monthly_benefit)}</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card p-8 bg-forest-900 text-white">
+                <h3 class="text-xs font-bold text-forest-200 uppercase tracking-widest mb-6">Expert Recommendations</h3>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    ${result.recommendations.map(r => `
+                        <div class="flex items-center gap-4 p-4 bg-forest-800 rounded-xl">
+                            <div class="w-8 h-8 rounded-full bg-forest-700 flex items-center justify-center flex-shrink-0">
+                                <svg class="w-4 h-4 text-forest-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
+                            </div>
+                            <span class="text-sm font-medium">${r}</span>
+                        </div>
+                    `).join('')}
+                </div>
+            </div>
+
+            <div class="flex justify-center pt-12">
+                <button type="button" onclick="location.reload()" class="btn-primary text-lg px-12 py-5">
+                    Start New Evaluation
+                </button>
+            </div>
+        `;
+
+        // Initialize Chart
+        const ctx = document.getElementById('cashflowChart').getContext('2d');
+        new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: result.cash_flow_series.map(s => `Month ${s.month}`),
+                datasets: [{
+                    label: 'Liquid Savings',
+                    data: result.cash_flow_series.map(s => s.savings),
+                    borderColor: '#064E3B',
+                    backgroundColor: 'rgba(6, 78, 59, 0.1)',
+                    fill: true,
+                    tension: 0.4
+                }, {
+                    label: 'One-time Outflow',
+                    data: result.cash_flow_series.map(s => s.outflow),
+                    type: 'bar',
+                    backgroundColor: '#E7DCD2',
+                    borderRadius: 4
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    y: {
+                        beginAtZero: true,
+                        ticks: {
+                            callback: value => '₹' + (value/100000).toFixed(1) + 'L'
+                        }
+                    }
+                },
+                plugins: {
+                    legend: {
+                        position: 'bottom',
+                        labels: { font: { weight: 'bold' } }
+                    }
+                }
+            }
+        });
+    }
+
+    // Init
+    renderPaymentSteps();
+</script>
+{% endblock %}
