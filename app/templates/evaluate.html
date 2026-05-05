@@ -246,6 +246,7 @@
     const prevBtn = document.getElementById('prev-btn');
     const submitBtn = document.getElementById('submit-btn');
     let lastResult = null;
+    let lastPayload = null;
 
     // Loan toggle
     function setLoan(active) {
@@ -510,6 +511,31 @@
         URL.revokeObjectURL(url);
     }
 
+    async function downloadSummaryPdf() {
+        if (!lastPayload) return;
+        const response = await fetch('/api/v1/evaluate/pdf', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(lastPayload)
+        });
+
+        if (!response.ok) {
+            const err = await response.json().catch(() => ({}));
+            alert(err.detail || 'Failed to generate PDF. Please try again.');
+            return;
+        }
+
+        const blob = await response.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'homeTruth_verdict.pdf';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+    }
+
     // Submit and Result Display
     form.addEventListener('submit', async (e) => {
         e.preventDefault();
@@ -560,6 +586,7 @@
                 possession_year: parseInt(fd.get('possession_year'))
             }
         };
+        lastPayload = payload;
 
         try {
             const response = await fetch('/api/v1/evaluate/', {
@@ -734,8 +761,11 @@
             </div>
 
             <div class="flex flex-col sm:flex-row justify-center gap-4 pt-12">
+                <button type="button" onclick="downloadSummaryPdf()" class="btn-secondary text-lg px-12 py-5">
+                    Download PDF
+                </button>
                 <button type="button" onclick="downloadSummary(lastResult)" class="btn-secondary text-lg px-12 py-5">
-                    Download Summary
+                    Download JSON
                 </button>
                 <button type="button" onclick="location.reload()" class="btn-primary text-lg px-12 py-5">
                     Start New Evaluation
