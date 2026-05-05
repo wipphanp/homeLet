@@ -11,5 +11,7 @@ async def evaluate_home_purchase(
     try:
         result = HomeBuyingEvaluator.evaluate(request)
         return result
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
     except Exception as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail="Evaluation failed. Please verify your inputs and try again.")

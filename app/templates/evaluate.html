@@ -76,11 +76,15 @@
                     </div>
                     <div>
                         <label class="input-label">After possession, what happens to rent?</label>
-                        <select name="rent_after_possession" class="input-field">
+                        <select name="rent_after_possession" class="input-field" id="rent_after_possession">
                             <option value="stops">Rent stops</option>
                             <option value="same">Same</option>
                             <option value="reduces">Reduces to...</option>
                         </select>
+                    </div>
+                    <div id="rent-reduces-to-wrap" class="hidden">
+                        <label class="input-label">Reduced Rent After Possession (₹)</label>
+                        <input type="number" name="rent_reduces_to" value="15000" class="input-field">
                     </div>
                     <div>
                         <label class="input-label">Emergency Buffer (Survival Months)</label>
@@ -241,6 +245,7 @@
     const nextBtn = document.getElementById('next-btn');
     const prevBtn = document.getElementById('prev-btn');
     const submitBtn = document.getElementById('submit-btn');
+    let lastResult = null;
 
     // Loan toggle
     function setLoan(active) {
@@ -258,6 +263,14 @@
             yesBtn.className = "flex-1 py-4 rounded-xl border-2 border-earth-200 bg-white text-gray-500 font-bold";
             loanFields.classList.add('hidden');
         }
+    }
+
+    function updateRentAfterPossessionUI() {
+        const select = document.getElementById('rent_after_possession');
+        const wrap = document.getElementById('rent-reduces-to-wrap');
+        if (!select || !wrap) return;
+        if (select.value === 'reduces') wrap.classList.remove('hidden');
+        else wrap.classList.add('hidden');
     }
 
     // Payment Journey Logic
@@ -321,8 +334,10 @@
 
     function updateStep(id, field, value) {
         const step = paymentSteps.find(s => s.id === id);
-        if (field === 'percent' || field === 'amount' || field === 'timing') {
+        if (field === 'percent' || field === 'amount') {
             step[field] = parseFloat(value);
+        } else if (field === 'timing') {
+            step[field] = parseInt(value);
         } else {
             step[field] = value;
             if (field === 'type' && value === 'Stamp Duty + Registration') {
@@ -430,10 +445,81 @@
         });
     }
 
+    function validateInputs(fd, steps) {
+        const errors = [];
+
+        const basePrice = parseFloat(fd.get('base_price'));
+        if (!Number.isFinite(basePrice) || basePrice <= 0) errors.push('Base property price must be greater than 0.');
+
+        const monthlySalary = parseFloat(fd.get('monthly_salary'));
+        const otherMonthlyIncome = parseFloat(fd.get('other_monthly_income'));
+        const totalIncome = (Number.isFinite(monthlySalary) ? monthlySalary : 0) + (Number.isFinite(otherMonthlyIncome) ? otherMonthlyIncome : 0);
+        if (totalIncome <= 0) errors.push('Total monthly income must be greater than 0.');
+
+        const liquidSavings = parseFloat(fd.get('liquid_savings'));
+        if (!Number.isFinite(liquidSavings) || liquidSavings < 0) errors.push('Liquid savings cannot be negative.');
+
+        const livingPct = parseFloat(fd.get('monthly_living_expenses_percent'));
+        if (!Number.isFinite(livingPct) || livingPct < 0 || livingPct > 100) errors.push('Monthly living expenses percent must be between 0 and 100.');
+
+        if (!Array.isArray(steps) || steps.length === 0) errors.push('Add at least one payment step.');
+
+        const takeLoan = fd.get('take_loan') === 'true';
+        if (!takeLoan && steps.some(s => s.source === 'Loan')) errors.push("Loan is set to 'No', but payment journey contains 'Loan' steps.");
+
+        let percentTotal = 0;
+        steps.forEach((s, i) => {
+            const idx = i + 1;
+            if (!s.type) errors.push(`Payment step ${idx}: step type is missing.`);
+            if (!s.source) errors.push(`Payment step ${idx}: funding source is missing.`);
+            if (!s.valueType) errors.push(`Payment step ${idx}: value type is missing.`);
+            if (!Number.isFinite(s.timing) || s.timing < 0) errors.push(`Payment step ${idx}: timing must be 0 or higher.`);
+
+            if (s.valueType === '% of Property Price') {
+                if (!Number.isFinite(s.percent) || s.percent < 0 || s.percent > 100) errors.push(`Payment step ${idx}: percent must be between 0 and 100.`);
+                percentTotal += Number.isFinite(s.percent) ? s.percent : 0;
+            } else if (s.valueType === 'Fixed Amount') {
+                if (s.type !== 'Stamp Duty + Registration' && (!Number.isFinite(s.amount) || s.amount < 0)) errors.push(`Payment step ${idx}: amount cannot be negative.`);
+            }
+        });
+        if (percentTotal > 100.0001) errors.push('Payment journey percent coverage exceeds 100% of base property price.');
+
+        const rentMode = fd.get('rent_after_possession');
+        const currentRent = parseFloat(fd.get('current_monthly_rent'));
+        if (rentMode === 'reduces') {
+            const reducesTo = parseFloat(fd.get('rent_reduces_to'));
+            if (!Number.isFinite(currentRent) || currentRent < 0) errors.push('Current monthly rent cannot be negative.');
+            if (!Number.isFinite(reducesTo) || reducesTo <= 0) errors.push('Reduced rent after possession is required.');
+            if (Number.isFinite(currentRent) && Number.isFinite(reducesTo) && reducesTo > currentRent) errors.push('Reduced rent cannot exceed current monthly rent.');
+        }
+
+        return errors;
+    }
+
+    function downloadSummary(result) {
+        if (!result) return;
+        const payload = JSON.stringify(result, null, 2);
+        const blob = new Blob([payload], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'homeTruth_verdict.json';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+    }
+
     // Submit and Result Display
     form.addEventListener('submit', async (e) => {
         e.preventDefault();
         const fd = new FormData(form);
+
+        const errors = validateInputs(fd, paymentSteps);
+        if (errors.length > 0) {
+            alert(errors.join('\n'));
+            return;
+        }
         
         const payload = {
             property_details: {
@@ -450,6 +536,7 @@
                 liquid_savings: parseFloat(fd.get('liquid_savings')),
                 monthly_living_expenses_percent: parseFloat(fd.get('monthly_living_expenses_percent')),
                 rent_after_possession: fd.get('rent_after_possession'),
+                rent_reduces_to: parseFloat(fd.get('rent_reduces_to') || '0'),
                 emergency_buffer_months: fd.get('emergency_buffer_months'),
                 user_age: parseInt(fd.get('user_age'))
             },
@@ -481,6 +568,10 @@
                 body: JSON.stringify(payload)
             });
             const result = await response.json();
+            if (!response.ok) {
+                alert(result.detail || 'Failed to evaluate. Please check your inputs.');
+                return;
+            }
             displayVerdict(result);
         } catch (error) {
             console.error('Error:', error);
@@ -491,6 +582,7 @@
     function displayVerdict(result) {
         const container = document.getElementById('verdict-content');
         submitBtn.classList.add('hidden');
+        lastResult = result;
         
         let verdictColor = 'text-forest-800';
         let verdictBg = 'bg-forest-50';
@@ -510,6 +602,13 @@
             style: 'currency', currency: 'INR', maximumFractionDigits: 0
         });
 
+        const ls = result.loan_summary || {};
+        const foirPct = Number.isFinite(ls.foir) ? ls.foir : 0;
+        const bufferRemaining = Number.isFinite(ls.emergency_buffer_remaining_months) ? ls.emergency_buffer_remaining_months : 0;
+        const bufferTarget = Number.isFinite(ls.emergency_buffer_required_months) ? ls.emergency_buffer_required_months : 0;
+        const preEmiPeak = Number.isFinite(ls.pre_emi_peak) ? ls.pre_emi_peak : 0;
+        const postSurplus = Number.isFinite(ls.monthly_surplus_post_possession) ? ls.monthly_surplus_post_possession : 0;
+
         container.innerHTML = `
             <div class="${verdictBg} ${verdictColor} p-12 rounded-3xl text-center border-2 border-dashed border-current relative overflow-hidden">
                 <div class="text-6xl mb-6">${verdictIcon}</div>
@@ -518,6 +617,29 @@
                 
                 <div class="mt-8 p-4 bg-white bg-opacity-40 rounded-xl inline-block text-sm font-bold">
                     Peak Monthly Commitment: ${fmt.format(result.monthly_outflow_peak)}
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+                <div class="card p-6">
+                    <h4 class="text-xs font-bold text-earth-800 uppercase tracking-widest mb-2">FOIR</h4>
+                    <div class="text-2xl font-black text-forest-900">${foirPct.toFixed(1)}%</div>
+                    <p class="text-xs text-gray-500 mt-1">EMIs / Income</p>
+                </div>
+                <div class="card p-6">
+                    <h4 class="text-xs font-bold text-earth-800 uppercase tracking-widest mb-2">Emergency Buffer</h4>
+                    <div class="text-2xl font-black text-forest-900">${bufferRemaining.toFixed(1)}m</div>
+                    <p class="text-xs text-gray-500 mt-1">Target: ${bufferTarget.toFixed(0)}m</p>
+                </div>
+                <div class="card p-6">
+                    <h4 class="text-xs font-bold text-earth-800 uppercase tracking-widest mb-2">Pre-EMI Peak</h4>
+                    <div class="text-2xl font-black text-forest-900">${fmt.format(preEmiPeak)}</div>
+                    <p class="text-xs text-gray-500 mt-1">During construction</p>
+                </div>
+                <div class="card p-6">
+                    <h4 class="text-xs font-bold text-earth-800 uppercase tracking-widest mb-2">Post-Possession Surplus</h4>
+                    <div class="text-2xl font-black text-forest-900">${fmt.format(postSurplus)}</div>
+                    <p class="text-xs text-gray-500 mt-1">Including tax estimate</p>
                 </div>
             </div>
 
@@ -611,7 +733,10 @@
                 </div>
             </div>
 
-            <div class="flex justify-center pt-12">
+            <div class="flex flex-col sm:flex-row justify-center gap-4 pt-12">
+                <button type="button" onclick="downloadSummary(lastResult)" class="btn-secondary text-lg px-12 py-5">
+                    Download Summary
+                </button>
                 <button type="button" onclick="location.reload()" class="btn-primary text-lg px-12 py-5">
                     Start New Evaluation
                 </button>
@@ -619,21 +744,26 @@
         `;
 
         // Initialize Chart
-        const ctx = document.getElementById('cashflowChart').getContext('2d');
+        const series = Array.isArray(result.cash_flow_series) && result.cash_flow_series.length > 0
+            ? result.cash_flow_series
+            : [{ month: 0, savings: 0, outflow: 0 }];
+        const canvas = document.getElementById('cashflowChart');
+        if (!canvas) return;
+        const ctx = canvas.getContext('2d');
         new Chart(ctx, {
             type: 'line',
             data: {
-                labels: result.cash_flow_series.map(s => `Month ${s.month}`),
+                labels: series.map(s => `Month ${s.month}`),
                 datasets: [{
                     label: 'Liquid Savings',
-                    data: result.cash_flow_series.map(s => s.savings),
+                    data: series.map(s => s.savings),
                     borderColor: '#064E3B',
                     backgroundColor: 'rgba(6, 78, 59, 0.1)',
                     fill: true,
                     tension: 0.4
                 }, {
                     label: 'One-time Outflow',
-                    data: result.cash_flow_series.map(s => s.outflow),
+                    data: series.map(s => s.outflow),
                     type: 'bar',
                     backgroundColor: '#E7DCD2',
                     borderRadius: 4
@@ -661,6 +791,9 @@
     }
 
     // Init
+    const rentSelect = document.getElementById('rent_after_possession');
+    if (rentSelect) rentSelect.addEventListener('change', updateRentAfterPossessionUI);
+    updateRentAfterPossessionUI();
     renderPaymentSteps();
 </script>
 {% endblock %}

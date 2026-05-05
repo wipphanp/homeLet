@@ -23,6 +23,7 @@ class FinancialContext(BaseModel):
     liquid_savings: float
     monthly_living_expenses_percent: float = 35.0
     rent_after_possession: str = "stops"  # "stops", "same", "reduces"
+    rent_reduces_to: float = 0.0
     emergency_buffer_months: str = "3-6 months"
     user_age: int = 30 # Default age for retirement alignment
 
