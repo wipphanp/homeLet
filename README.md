@@ -1,62 +1,76 @@
-# GharSoch - Intelligent Home Buying Decision Platform
+# GharSoch / HomeTruth - Intelligent Home Buying Decision Platform
 
-GharSoch is a premium financial intelligence platform designed specifically for the Indian real estate market. It provides a data-driven "HomeTruth Verdict" to help buyers decide whether to proceed with a property purchase based on a holistic analysis of their financial profile, loan feasibility, and payment journey.
+GharSoch is a financial intelligence platform for the Indian real estate market. It generates a data-driven **HomeTruth Verdict** to help buyers decide whether to proceed with a purchase by analyzing true property cost, cash-flow impact across the payment journey, and loan risk.
 
 ## 🎯 Core Objective
 
-The platform evaluates a property purchase across six comprehensive steps and provides a definitive verdict:
-- ✅ **BUY**: Strong affordability, healthy buffer, and manageable loan exposure.
-- ⚠️ **CAUTION**: Financial stress points identified. Proceed with careful planning and risk mitigation.
-- ❌ **DO NOT BUY**: High financial risk. The purchase may lead to severe cash flow or liquidity issues.
+The platform produces a definitive verdict:
+- ✅ **BUY**: Strong affordability and manageable risk profile.
+- ⚠️ **CAUTION**: Stress points identified; proceed with risk mitigation.
+- ❌ **DO NOT BUY**: High financial risk and potential liquidity issues.
 
-## 🧠 Advanced Decision Intelligence (100% Feature Set)
+## 🧠 Decision Intelligence (Implemented)
 
-GharSoch uses a multi-layered intelligence engine that covers every aspect of the home-buying journey:
+### 1. True Total Cost Breakdown
+- Base property price
+- GST on property price (default 5%)
+- Other charges (maintenance/parking/etc.) with GST (default 18%)
+- Stamp duty (default 6%) + registration fee
 
-### 1. Holistic Property Costing
-- **Full Tax Analysis**: GST (5% property, 18% charges), Stamp Duty, and Registration.
-- **Hidden Charges**: Maintenance, club house, and other builder-linked outflows.
+### 2. Payment Journey Simulation (Self vs Loan)
+- Configurable payment steps with timing (in months)
+- Splits outflows by **Self** vs **Loan**
+- Produces a cash-flow series (savings over time) for charts
 
-### 2. Payment Journey & Savings Simulation
-- **Dynamic Cash Flow Chart**: Visualizes your liquid savings over the entire payment timeline (Token -> Construction -> Possession).
-- **Outflow Tracking**: Identifies "Self-funded" vs "Loan-funded" stress points.
+### 3. Loan Affordability + FOIR
+- Computes EMI on the loan-funded portion of the payment journey
+- Calculates FOIR using total EMIs (new EMI + existing EMIs) vs total monthly income
 
-### 3. Indian Tax Benefits (Section 24b & 80C)
-- **Net Affordability**: Calculates monthly tax savings from home loan interest (up to ₹2L) and principal (up to ₹1.5L).
-- **Real EMI Insight**: Shows how tax deductions effectively reduce your monthly outflow.
+### 4. Stress Testing (+2% Interest Rate)
+- Simulates EMI and FOIR under a +2% interest-rate scenario
 
-### 4. Risk Stress Testing
-- **Interest Rate Sensitivity**: Simulates a **+2% interest rate hike** to see if your FOIR (Debt Ratio) stays within safe limits.
-- **Retirement Alignment**: Checks if the loan tenure extends beyond the Indian retirement age of 60.
+### 5. Tax Benefit Estimate (India: Section 24b & 80C)
+- Estimates first-year interest and principal deductions (caps applied)
+- Converts to a monthly tax-savings estimate (assumes 30% tax bracket)
 
-### 5. Liquidity & Buffer Analysis
-- **Emergency Preparedness**: Ensures a 6-12 month survival buffer remains *after* all property-related payments.
-- **FOIR Analysis**: Strictly monitors that total EMIs do not exceed 40-50% of monthly income.
+### 6. Retirement Alignment (Age 60)
+- Flags risk if loan tenure extends beyond retirement age assumptions
+
+## 🔌 API
+
+- **POST** `/api/v1/evaluate`
+- **Request/Response**: Pydantic models under `app/models/schemas/evaluation.py`
 
 ## 📂 Project Structure
 
 ```text
-homelet/
+homeTruth/
 ├── app/
-│   ├── api/v1/             # API Router and Endpoints
-│   ├── core/               # App configuration (pydantic-settings)
-│   ├── models/schemas/     # Pydantic models for 6-step validation
-│   ├── services/           # HomeTruth Decision Engine (Stress Testing + Tax)
-│   ├── templates/          # Premium Fintech UI with Chart.js
-│   └── main.py             # FastAPI entry point
-├── requirements.txt        # Project dependencies
-└── README.md               # Project documentation
+│   ├── api/v1/
+│   │   ├── endpoints/
+│   │   │   └── evaluation.py        # POST /api/v1/evaluate
+│   │   └── api.py                   # Router wiring
+│   ├── core/
+│   │   └── config.py                # App settings
+│   ├── models/schemas/
+│   │   └── evaluation.py            # Request/response schemas
+│   ├── services/
+│   │   └── evaluator.py             # Evaluation engine
+│   ├── templates/                   # UI (Jinja2)
+│   └── main.py                      # FastAPI entry point
+├── requirements.txt
+└── README.md
 ```
 
 ## 🛠️ Technology Stack
 
 - **Backend**: FastAPI (Python)
-- **Frontend**: Jinja2, Tailwind CSS, Chart.js
-- **Validation**: Pydantic v2
+- **Frontend**: Jinja2 templates, Tailwind CSS, Chart.js (via templates)
+- **Validation**: Pydantic
 - **Server**: Uvicorn
 
 ## 🚀 Getting Started
 
 1. Install dependencies: `pip install -r requirements.txt`
-2. Run the application: `python -m uvicorn app.main:app --reload --port 8000`
-3. Visit `http://localhost:8000` to start your evaluation.
+2. Run the app (from this folder): `python -m uvicorn app.main:app --reload --port 8000`
+3. Open `http://localhost:8000` (UI) or call `POST http://localhost:8000/api/v1/evaluate`
