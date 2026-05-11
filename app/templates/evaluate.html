@@ -32,10 +32,16 @@
 
                     <div>
                         <label class="input-label">Property Type</label>
-                        <select name="property_type" class="input-field" id="property_type_select" onchange="toggleGstField()">
+                        <select name="property_type" class="input-field" id="property_type_select" onchange="onPropertyTypeChange()">
                             <option value="under_construction">Under Construction</option>
                             <option value="ready_to_move">Ready to Move</option>
                         </select>
+                    </div>
+
+                    <div id="possession-in-months-wrap">
+                        <label class="input-label">Target Completion (months)</label>
+                        <input type="text" name="possession_in_months" value="24" inputmode="numeric" class="input-field">
+                        <p class="text-xs text-gray-500 mt-2">Enter any month count. This drives milestone-based loan tranche scheduling for under-construction.</p>
                     </div>
 
                     <div>
@@ -223,6 +229,19 @@
                         <input type="hidden" name="take_loan" value="true">
                     </div>
                     <div id="loan-fields" class="grid grid-cols-1 md:grid-cols-2 gap-8">
+                        <div id="tranche-mode-wrap" class="md:col-span-2">
+                            <label class="input-label">Tranche Mode (Under Construction)</label>
+                            <select name="tranche_mode" class="input-field">
+                                <option value="milestone" selected>Auto by Construction Milestones</option>
+                                <option value="manual">Manual (I will add Loan steps in Payment Journey)</option>
+                            </select>
+                        </div>
+                        <div class="md:col-span-2">
+                            <label class="input-label">Desired Loan Amount (₹)</label>
+                            <input type="number" name="loan_amount" value="10000000" class="input-field">
+                            <p class="text-xs text-gray-500 mt-2">Used for milestone-based disbursement and EMI calculations.</p>
+                        </div>
+                        <input type="hidden" name="pre_emi_mode" value="true">
                         <div>
                             <label class="input-label">Interest Rate (%)</label>
                             <input type="number" name="interest_rate" value="8.5" step="0.1" class="input-field">
@@ -230,6 +249,13 @@
                         <div>
                             <label class="input-label">Loan Tenure (Years)</label>
                             <input type="number" name="tenure_years" value="15" class="input-field">
+                        </div>
+                    </div>
+                    <div id="milestone-tranche-wrap" class="hidden">
+                        <div class="p-6 bg-earth-50 rounded-2xl border border-earth-200">
+                            <h3 class="text-xs font-bold text-earth-800 uppercase tracking-widest mb-4">Loan Tranche Schedule (Milestones)</h3>
+                            <div id="milestone-tranche-table" class="text-sm text-gray-700 space-y-2"></div>
+                            <p class="text-xs text-gray-500 mt-4">Pre-EMI is interest-only on the cumulative disbursed amount until possession.</p>
                         </div>
                     </div>
                     <div class="p-4 bg-blue-50 border border-blue-100 rounded-xl flex items-start gap-3">
@@ -245,7 +271,7 @@
             <div class="card p-8 sm:p-12">
                 <div class="flex justify-between items-center mb-8">
                     <h2 class="text-3xl font-bold text-forest-900 serif-heading">Payment Journey</h2>
-                    <button type="button" onclick="addPaymentStep()" class="text-forest-700 font-bold flex items-center gap-2 hover:text-forest-900">
+                    <button type="button" id="add-payment-step-btn" onclick="addPaymentStep()" class="text-forest-700 font-bold flex items-center gap-2 hover:text-forest-900">
                         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
                         Add Step
                     </button>
@@ -275,6 +301,8 @@
             <div class="card p-8 sm:p-12">
                 <h2 class="text-3xl font-bold text-forest-900 mb-8 serif-heading">Timeline</h2>
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-8 mb-12">
+                    <input type="hidden" name="possession_delay_months" value="0">
+                    <input type="hidden" name="interiors_months_after_possession" value="2">
                     <div>
                         <label class="input-label">Expected Possession Month</label>
                         <select name="possession_month" class="input-field">
@@ -369,6 +397,8 @@
             yesBtn.className = "flex-1 py-4 rounded-xl border-2 border-earth-200 bg-white text-gray-500 font-bold";
             loanFields.classList.add('hidden');
         }
+        updateMilestoneTrancheUI();
+        renderPaymentSteps();
     }
 
     function updateRentAfterPossessionUI() {
@@ -388,6 +418,101 @@
         else gstField.classList.remove('hidden');
     }
 
+    function isReadyToMove() {
+        const pt = document.getElementById('property_type_select');
+        return pt && pt.value === 'ready_to_move';
+    }
+
+    function isUnderConstruction() {
+        const pt = document.getElementById('property_type_select');
+        return pt && pt.value === 'under_construction';
+    }
+
+    function updatePossessionUI() {
+        const wrap = document.getElementById('possession-in-months-wrap');
+        const inp = document.getElementsByName('possession_in_months')[0];
+        if (!wrap || !inp) return;
+        if (isReadyToMove()) {
+            inp.value = '0';
+            inp.readOnly = true;
+            inp.classList.add('opacity-50');
+            inp.classList.add('cursor-not-allowed');
+        } else {
+            if (!inp.value || parseInt(inp.value) <= 0) inp.value = '24';
+            inp.readOnly = false;
+            inp.classList.remove('opacity-50');
+            inp.classList.remove('cursor-not-allowed');
+        }
+    }
+
+    function milestoneSchedule(possessionMonths) {
+        const m = Math.max(1, parseInt(possessionMonths || '24'));
+        return [
+            { label: 'Booking / Agreement', month: 0, pct: 10 },
+            { label: 'Foundation', month: Math.round(m * 0.17), pct: 15 },
+            { label: 'Plinth Level', month: Math.round(m * 0.33), pct: 15 },
+            { label: 'Slab / Roof', month: Math.round(m * 0.50), pct: 20 },
+            { label: 'Brickwork / Plaster', month: Math.round(m * 0.67), pct: 20 },
+            { label: 'Finishing / Possession', month: m, pct: 20 },
+        ];
+    }
+
+    function updateMilestoneTrancheUI() {
+        const wrap = document.getElementById('milestone-tranche-wrap');
+        const table = document.getElementById('milestone-tranche-table');
+        if (!wrap || !table) return;
+
+        const takeLoan = document.getElementsByName('take_loan')[0]?.value === 'true';
+        const trancheMode = document.getElementsByName('tranche_mode')[0]?.value || 'milestone';
+        if (!(takeLoan && isUnderConstruction()) || trancheMode !== 'milestone') {
+            wrap.classList.add('hidden');
+            table.innerHTML = '';
+            return;
+        }
+
+        const loanAmount = parseFloat(document.getElementsByName('loan_amount')[0]?.value || '0');
+        const possessionMonths = parseInt(document.getElementsByName('possession_in_months')[0]?.value || '24');
+        const fmt = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 });
+
+        const rows = milestoneSchedule(possessionMonths).map(r => {
+            const amt = loanAmount > 0 ? (loanAmount * r.pct / 100) : 0;
+            return `<div class="flex justify-between"><span class="text-gray-700">${r.label} (m${r.month})</span><span class="font-bold text-forest-900">${r.pct}% ${loanAmount > 0 ? `(${fmt.format(amt)})` : ''}</span></div>`;
+        });
+
+        wrap.classList.remove('hidden');
+        table.innerHTML = rows.join('');
+    }
+
+    function onPropertyTypeChange() {
+        toggleGstField();
+        updatePossessionUI();
+
+        if (isReadyToMove()) {
+            paymentSteps = paymentSteps.map(s => ({
+                ...s,
+                type: s.type === 'Construction Tranche' ? 'Agreement Stage' : s.type,
+                timing: 0
+            }));
+        }
+
+        updateTrancheUI();
+        updateMilestoneTrancheUI();
+        renderPaymentSteps();
+        updateTimelinePreview();
+    }
+
+    function updateTrancheUI() {
+        const addBtn = document.getElementById('add-payment-step-btn');
+        if (!addBtn) return;
+        if (isReadyToMove()) {
+            addBtn.disabled = true;
+            addBtn.className = "text-gray-400 font-bold flex items-center gap-2 cursor-not-allowed";
+        } else {
+            addBtn.disabled = false;
+            addBtn.className = "text-forest-700 font-bold flex items-center gap-2 hover:text-forest-900";
+        }
+    }
+
     // Payment Journey Logic
     let paymentSteps = [
         { id: 1, type: 'Token', source: 'Self', valueType: '% of Property Price', percent: 10, timing: 0 },
@@ -400,6 +525,24 @@
     function renderPaymentSteps() {
         const container = document.getElementById('payment-steps-container');
         container.innerHTML = '';
+
+        const readyToMove = isReadyToMove();
+        const underConstruction = isUnderConstruction();
+        const takeLoan = document.getElementsByName('take_loan')[0]?.value === 'true';
+        const stepTypeOptions = readyToMove
+            ? `
+                <option value="Token">Token</option>
+                <option value="Agreement Stage">Agreement Stage</option>
+                <option value="Stamp Duty + Registration">Stamp Duty + Registration</option>
+                <option value="Other Charges">Other Charges</option>
+            `
+            : `
+                <option value="Token">Token</option>
+                <option value="Agreement Stage">Agreement Stage</option>
+                <option value="Construction Tranche">Construction Tranche</option>
+                <option value="Stamp Duty + Registration">Stamp Duty + Registration</option>
+                <option value="Other Charges">Other Charges</option>
+            `;
         
         paymentSteps.forEach((step, index) => {
             const stepEl = document.createElement('div');
@@ -412,11 +555,7 @@
                     <div>
                         <label class="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Step Type</label>
                         <select onchange="updateStep(${step.id}, 'type', this.value)" class="w-full font-bold text-forest-900 py-1 bg-transparent focus:outline-none">
-                            <option value="Token" ${step.type === 'Token' ? 'selected' : ''}>Token</option>
-                            <option value="Agreement Stage" ${step.type === 'Agreement Stage' ? 'selected' : ''}>Agreement Stage</option>
-                            <option value="Construction Tranche" ${step.type === 'Construction Tranche' ? 'selected' : ''}>Construction Tranche</option>
-                            <option value="Stamp Duty + Registration" ${step.type === 'Stamp Duty + Registration' ? 'selected' : ''}>Stamp Duty + Registration</option>
-                            <option value="Other Charges" ${step.type === 'Other Charges' ? 'selected' : ''}>Other Charges</option>
+                            ${stepTypeOptions.replace(`value="${step.type}"`, `value="${step.type}" selected`)}
                         </select>
                     </div>
                     <div>
@@ -437,8 +576,8 @@
                     </div>
                     <div>
                         <label class="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Timing (Months from today)</label>
-                        <input type="number" value="${step.timing}" onchange="updateStep(${step.id}, 'timing', this.value)"
-                               class="w-full font-bold text-forest-900 py-1 bg-transparent focus:outline-none">
+                        <input type="number" value="${readyToMove ? 0 : step.timing}" onchange="updateStep(${step.id}, 'timing', this.value)"
+                               ${readyToMove ? 'disabled' : ''} class="w-full font-bold text-forest-900 py-1 bg-transparent focus:outline-none ${readyToMove ? 'opacity-50' : ''}">
                     </div>
                 </div>
             `;
@@ -467,6 +606,7 @@
     }
 
     function addPaymentStep() {
+        if (isReadyToMove()) return;
         paymentSteps.push({
             id: Date.now(),
             type: 'Construction Tranche',
@@ -580,6 +720,14 @@
         if (!Array.isArray(steps) || steps.length === 0) errors.push('Add at least one payment step.');
 
         const takeLoan = fd.get('take_loan') === 'true';
+        if (fd.get('property_type') === 'under_construction') {
+            const possessionMonths = parseInt(fd.get('possession_in_months') || '0');
+            if (!Number.isFinite(possessionMonths) || possessionMonths <= 0) errors.push('Target completion (months) must be selected for under-construction properties.');
+        }
+        if (takeLoan) {
+            const loanAmount = parseFloat(fd.get('loan_amount') || '0');
+            if (!Number.isFinite(loanAmount) || loanAmount <= 0) errors.push('Desired loan amount is required when taking a loan.');
+        }
         if (!takeLoan && steps.some(s => s.source === 'Loan')) errors.push("Loan is set to 'No', but payment journey contains 'Loan' steps.");
 
         let percentTotal = 0;
@@ -661,6 +809,8 @@
             return;
         }
         
+        const trancheMode = (fd.get('tranche_mode') || 'milestone');
+
         const payload = {
             property_details: {
                 base_price: parseFloat(fd.get('base_price')),
@@ -693,8 +843,10 @@
             },
             loan_details: {
                 take_loan: fd.get('take_loan') === 'true',
+                loan_amount: parseFloat(fd.get('loan_amount') || '0') || null,
                 interest_rate: parseFloat(fd.get('interest_rate') || '8.5'),
                 tenure_years: parseInt(fd.get('tenure_years') || '15'),
+                tranche_mode: (fd.get('property_type') === 'under_construction') ? trancheMode : 'manual',
                 pre_emi_mode: fd.get('pre_emi_mode') !== 'false'
             },
             payment_journey: {
@@ -711,9 +863,11 @@
                 }))
             },
             timeline_details: {
+                possession_in_months: parseInt(fd.get('possession_in_months') || '24'),
                 possession_month: parseInt(fd.get('possession_month') || '6'),
                 possession_year: parseInt(fd.get('possession_year') || '2027'),
-                possession_delay_months: parseInt(fd.get('possession_delay_months') || '0')
+                possession_delay_months: parseInt(fd.get('possession_delay_months') || '0'),
+                interiors_months_after_possession: parseInt(fd.get('interiors_months_after_possession') || '2')
             },
             output_tier: 'paid'
         };
@@ -1108,6 +1262,16 @@
     const rentSelect = document.getElementById('rent_after_possession');
     if (rentSelect) rentSelect.addEventListener('change', updateRentAfterPossessionUI);
     updateRentAfterPossessionUI();
+    toggleGstField();
+    updateTrancheUI();
+    updatePossessionUI();
+    updateMilestoneTrancheUI();
+    const loanAmtInp = document.getElementsByName('loan_amount')[0];
+    if (loanAmtInp) loanAmtInp.addEventListener('input', updateMilestoneTrancheUI);
+    const trancheModeInp = document.getElementsByName('tranche_mode')[0];
+    if (trancheModeInp) trancheModeInp.addEventListener('change', () => { updateMilestoneTrancheUI(); });
+    const possInp = document.getElementsByName('possession_in_months')[0];
+    if (possInp) possInp.addEventListener('input', () => { updateMilestoneTrancheUI(); updateTimelinePreview(); });
     renderPaymentSteps();
 </script>
 {% endblock %}

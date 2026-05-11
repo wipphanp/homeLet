@@ -219,6 +219,136 @@ def _delay_tradeoff_rec(
 # Main recommendation builder
 # ─────────────────────────────────────────────────────────────────────────────
 
+def _tenure_optimization_rec(
+    total_loan: float,
+    interest_rate: float,
+    current_tenure: int,
+    current_emi: float,
+    current_surplus: float,
+    min_safe_surplus: float,
+) -> Optional[Dict[str, Any]]:
+    """GAP 6: Recommend tenure extension if EMI reduction brings surplus to safe zone."""
+    if total_loan <= 0 or current_tenure >= 30:
+        return None
+    for extra_years in [5, 10]:
+        new_tenure = min(30, current_tenure + extra_years)
+        new_emi = _emi(total_loan, interest_rate, new_tenure)
+        saving = current_emi - new_emi
+        new_surplus = current_surplus + saving
+        extra_interest = (new_emi * new_tenure * 12) - (current_emi * current_tenure * 12)
+        if saving > 2_000 and new_surplus >= min_safe_surplus:
+            return _rec(
+                action=f"Extend loan tenure by {extra_years} years (to {new_tenure} years)",
+                why=(
+                    f"Reduces monthly EMI by ₹{saving:,.0f}/month and improves surplus "
+                    f"from ₹{current_surplus:,.0f} to ₹{new_surplus:,.0f}/month."
+                ),
+                rupee_impact=(
+                    f"EMI drops from ₹{current_emi:,.0f} to ₹{new_emi:,.0f}/month. "
+                    f"Note: adds ₹{max(0.0, extra_interest):,.0f} in total interest."
+                ),
+                difficulty="easy",
+                priority="Strongly Recommended",
+                risk_solved="low_surplus",
+                impact_score=7,
+            )
+    return None
+
+
+def _interiors_cap_rec(pd_, journey, possession_m: int) -> Optional[Dict[str, Any]]:
+    """GAP 6: Recommend interiors tier downgrade if corpus at possession is tight."""
+    tiers = {"premium": 0.10, "moderate": 0.065, "basic": 0.04}
+    current_rate = tiers.get(pd_.interiors_mode)
+    if not current_rate:
+        return None
+    cheaper = {"premium": ("moderate", 0.065), "moderate": ("basic", 0.04)}
+    if pd_.interiors_mode not in cheaper:
+        return None
+    next_tier, next_rate = cheaper[pd_.interiors_mode]
+    current_interiors = pd_.base_price * current_rate
+    next_interiors    = pd_.base_price * next_rate
+    saving = current_interiors - next_interiors
+    possession_data = next((p for p in journey if p["month"] == possession_m), None)
+    if not possession_data:
+        return None
+    corpus_at_poss = possession_data["liquid_corpus_remaining"]
+    if corpus_at_poss > current_interiors * 2:
+        return None
+    return _rec(
+        action=f"Cap interiors at '{next_tier}' instead of '{pd_.interiors_mode}'",
+        why=(
+            f"Corpus at possession is ₹{corpus_at_poss:,.0f}. "
+            f"Downgrading interiors from {pd_.interiors_mode} (₹{current_interiors:,.0f}) "
+            f"to {next_tier} (₹{next_interiors:,.0f}) preserves ₹{saving:,.0f}."
+        ),
+        rupee_impact=f"Saves ₹{saving:,.0f} at possession",
+        difficulty="medium",
+        priority="Strongly Recommended",
+        risk_solved="interiors_gap",
+        impact_score=6,
+    )
+
+
+def _rent_overlap_saving_rec(fc, journey, possession_m: int) -> Optional[Dict[str, Any]]:
+    """GAP 6: Compute exact rent savings if rent+EMI overlap is reduced to 1 month."""
+    if fc.rent_overlap_months <= 1:
+        return None
+    months_to_save = fc.rent_overlap_months - 1
+    rent_saving = fc.current_monthly_rent * months_to_save
+    overlap_phases = [
+        p for p in journey
+        if possession_m <= p["month"] < possession_m + fc.rent_overlap_months
+    ]
+    if not overlap_phases:
+        return None
+    worst_overlap = min(overlap_phases, key=lambda p: p["surplus"])
+    return _rec(
+        action=f"Reduce rent+EMI overlap from {fc.rent_overlap_months} to 1 month by shifting early",
+        why=(
+            f"The rent+EMI overlap is your most cash-intensive phase. "
+            f"At month {worst_overlap['month']}, surplus drops to ₹{worst_overlap['surplus']:,.0f}."
+        ),
+        rupee_impact=(
+            f"Saves ₹{rent_saving:,.0f} total rent "
+            f"(₹{fc.current_monthly_rent:,.0f}/month x {months_to_save} months)"
+        ),
+        difficulty="medium",
+        priority="Must Do" if worst_overlap["surplus"] < 0 else "Strongly Recommended",
+        risk_solved="rent_overlap",
+        impact_score=8,
+    )
+
+
+def _existing_emi_closure_impact_rec(fc, journey, possession_m: int) -> Optional[Dict[str, Any]]:
+    """GAP 6: Show exact surplus improvement if existing EMI closes at or before possession."""
+    total_existing = (
+        sum(e.emi_amount for e in fc.existing_emi_list) if fc.existing_emi_list
+        else fc.existing_emis
+    )
+    if total_existing <= 0:
+        return None
+    post_phases = [p for p in journey if p["month"] >= possession_m and p["existing_emi"] > 0]
+    if not post_phases:
+        return None
+    worst_post = min(post_phases, key=lambda p: p["surplus"])
+    improved_surplus = worst_post["surplus"] + total_existing
+    return _rec(
+        action=f"Close existing EMI (₹{total_existing:,.0f}/month) before or at possession",
+        why=(
+            f"Running existing EMI alongside home loan EMI pushes "
+            f"worst-phase surplus to ₹{worst_post['surplus']:,.0f}/month."
+        ),
+        rupee_impact=(
+            f"Frees ₹{total_existing:,.0f}/month; worst surplus improves from "
+            f"₹{worst_post['surplus']:,.0f} to ₹{improved_surplus:,.0f}/month"
+        ),
+        difficulty="medium",
+        priority="Must Do" if worst_post["surplus"] < 0 else "Strongly Recommended",
+        risk_solved="double_emi",
+        impact_score=8,
+    )
+
+
 def build_recommendations(
     req: EvaluationRequest,
     journey: List[Dict[str, Any]],
@@ -263,10 +393,14 @@ def build_recommendations(
     pre_emi_driver     = primary_driver == "pre_emi"
     rent_overlap_driver = worst.get("rent", 0) > 0 and worst.get("full_emi", 0) > 0
     existing_emi_driver = worst.get("existing_emi", 0) > 0
-    possession_m = (
-        max(s.timing_months for s in req.payment_journey.steps)
-        if req.payment_journey.steps else 24
-    ) + req.timeline_details.possession_delay_months
+    td = req.timeline_details
+    if pd_.property_type == "ready_to_move":
+        possession_m = 0
+    elif td.possession_in_months and td.possession_in_months > 0:
+        possession_m = int(td.possession_in_months)
+    else:
+        possession_m = max((s.timing_months for s in req.payment_journey.steps), default=24)
+    possession_m += td.possession_delay_months
     avg_surplus = (
         sum(p["surplus"] for p in journey if p["surplus"] > 0) / max(1, len([p for p in journey if p["surplus"] > 0]))
     )
@@ -316,7 +450,8 @@ def build_recommendations(
                 difficulty="medium", priority="Must Do", risk_solved="rent_overlap", impact_score=8,
             ))
 
-        if existing_emi_driver:
+        # GAP 6: Existing EMI closure impact handled by _existing_emi_closure_impact_rec
+        if existing_emi_driver and fc.existing_emis > 0:
             existing_emi_total = (
                 sum(e.emi_amount for e in fc.existing_emi_list)
                 if fc.existing_emi_list else fc.existing_emis
@@ -398,9 +533,29 @@ def build_recommendations(
     bunched_recs = _detect_bunched_payments(req)
     recs.extend(bunched_recs)
 
-    # ── Sort by impact_score (highest first) and cap at 8 ────────────────────
+    # ── GAP 6: Tenure, interiors cap, rent overlap, existing EMI closure ────────
+    tenure_rec = _tenure_optimization_rec(
+        total_loan, ld.interest_rate, ld.tenure_years, full_emi,
+        current_surplus, min_safe_surplus=15_000,
+    )
+    if tenure_rec:
+        recs.append(tenure_rec)
+
+    interiors_rec = _interiors_cap_rec(pd_, journey, possession_m)
+    if interiors_rec:
+        recs.append(interiors_rec)
+
+    rent_overlap_rec = _rent_overlap_saving_rec(fc, journey, possession_m)
+    if rent_overlap_rec:
+        recs.append(rent_overlap_rec)
+
+    emi_closure_rec = _existing_emi_closure_impact_rec(fc, journey, possession_m)
+    if emi_closure_rec:
+        recs.append(emi_closure_rec)
+
+    # ── Sort by impact_score (highest first) and cap at 10 ────────────────────
     recs.sort(key=lambda r: r["impact_score"], reverse=True)
-    return recs[:8]
+    return recs[:10]
 
 
 # ─────────────────────────────────────────────────────────────────────────────

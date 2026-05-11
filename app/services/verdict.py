@@ -111,6 +111,218 @@ def _life_event_risks(req: EvaluationRequest, worst_month: int) -> List[str]:
     return warnings
 
 
+# ────────────────────────────────────────────────────────────────────────────────
+# GAP 4 — Rent+EMI Overlap Danger Detection (document §15)
+# ────────────────────────────────────────────────────────────────────────────────
+
+def detect_rent_overlap_danger(
+    journey: List[Dict[str, Any]],
+    req: EvaluationRequest,
+    possession_m: int,
+    think_thresh: float,
+) -> Dict[str, Any]:
+    """
+    Analyse the rent+EMI overlap window (month possession_m to possession_m + overlap_months).
+    Identifies whether this specific window is the user's most dangerous phase.
+
+    Returns a dict consumed by evaluator for output and verdict scoring.
+    """
+    fc = req.financial_context
+    overlap_months = fc.rent_overlap_months
+    if overlap_months <= 0:
+        return {"is_dangerous": False, "months": 0}
+
+    overlap_phases = [
+        p for p in journey
+        if possession_m <= p["month"] < possession_m + overlap_months
+    ]
+    if not overlap_phases:
+        return {"is_dangerous": False, "months": 0}
+
+    avg_stress = sum(p["stress_ratio"] for p in overlap_phases) / len(overlap_phases)
+    max_stress  = max(p["stress_ratio"] for p in overlap_phases)
+    min_surplus = min(p["surplus"] for p in overlap_phases)
+    total_extra_rent = sum(p["rent"] for p in overlap_phases)
+    avg_outflow = sum(p["total_outflow"] for p in overlap_phases) / len(overlap_phases)
+    avg_income  = sum(p["income"] for p in overlap_phases) / len(overlap_phases)
+
+    # Check if overlap window is the worst period
+    overall_worst_stress = max((p["stress_ratio"] for p in journey), default=0.0)
+    is_overlap_worst = avg_stress >= overall_worst_stress * 0.90
+
+    is_dangerous = max_stress > think_thresh
+
+    result = {
+        "is_dangerous":       is_dangerous,
+        "is_overlap_worst":   is_overlap_worst,
+        "months":             overlap_months,
+        "possession_month":   possession_m,
+        "overlap_start":      possession_m,
+        "overlap_end":        possession_m + overlap_months - 1,
+        "avg_stress_ratio":   round(avg_stress, 4),
+        "max_stress_ratio":   round(max_stress, 4),
+        "min_surplus":        round(min_surplus, 0),
+        "total_extra_rent":   round(total_extra_rent, 0),
+        "avg_outflow":        round(avg_outflow, 0),
+        "avg_income":         round(avg_income, 0),
+    }
+    if is_dangerous:
+        result["message"] = (
+            f"Your most dangerous phase is not the purchase itself — it is the "
+            f"rent+EMI overlap (months {possession_m}–{possession_m + overlap_months - 1}). "
+            f"During this window, outflow averages ₹{avg_outflow:,.0f} vs income of ₹{avg_income:,.0f}, "
+            f"leaving only ₹{min_surplus:,.0f} surplus. "
+            f"Total extra rent during overlap: ₹{total_extra_rent:,.0f}."
+        )
+    return result
+
+
+# ────────────────────────────────────────────────────────────────────────────────
+# GAP 5 — Qualitative Quantified Can-Proceed-If Conditions (document §39)
+# ────────────────────────────────────────────────────────────────────────────────
+
+def build_can_proceed_if_conditions(
+    journey: List[Dict[str, Any]],
+    req: EvaluationRequest,
+    verdict_str: str,
+    possession_m: int,
+    total_loan: float,
+    full_emi: float,
+    income: float,
+    min_safe_surplus: float,
+) -> List[str]:
+    """
+    GAP 5 — Generate qualitative 'can proceed if' conditions with computed ₹ thresholds.
+    No binary search — uses straightforward ratio/threshold arithmetic.
+
+    For Think Carefully: 'You can proceed if…'
+    For Reconsider:      'Do not proceed unless…'
+    """
+    fc  = req.financial_context
+    pd_ = req.property_details
+    ld  = req.loan_details
+    conditions: List[str] = []
+
+    # Min buffer ₹ amount after worst payment
+    worst_recurring = max(
+        (p["rent"] + p["existing_emi"] + p["pre_emi"] + p["full_emi"] + p["living_expenses"] + p["maintenance"]
+         for p in journey), default=income * 0.5
+    )
+    min_buffer_rupees = worst_recurring * 3  # 3 months of essential outflow
+
+    # Interiors cap: corpus at possession minus 3-month buffer
+    possession_data = next((p for p in journey if p["month"] == possession_m), None)
+    corpus_at_possession = possession_data["liquid_corpus_remaining"] if possession_data else 0.0
+    max_safe_interiors = max(0.0, corpus_at_possession - min_buffer_rupees)
+
+    # Rent overlap safe cap: how many months keep surplus positive
+    safe_overlap_months = 0
+    for m_off in range(fc.rent_overlap_months + 1):
+        test_m = possession_m + m_off
+        p = next((p for p in journey if p["month"] == test_m), None)
+        if p and p["surplus"] > min_safe_surplus:
+            safe_overlap_months = m_off
+        else:
+            break
+
+    if verdict_str in ("Think Carefully", "Reconsider"):
+        conditions.append(
+            f"Keep at least ₹{min_buffer_rupees:,.0f} in liquid savings after booking and stamp duty "
+            f"(3 months of essential outflow at ₹{worst_recurring:,.0f}/month)."
+        )
+
+        if max_safe_interiors > 0:
+            conditions.append(
+                f"Cap interiors and move-in costs at ₹{max_safe_interiors:,.0f} to preserve the 3-month buffer at possession."
+            )
+        else:
+            conditions.append(
+                "Defer non-essential interiors — corpus at possession may be fully committed to buffer requirements."
+            )
+
+        if fc.rent_overlap_months > 2:
+            safe_cap = max(1, safe_overlap_months)
+            conditions.append(
+                f"Limit rent+EMI overlap to {safe_cap} month(s) by planning shifting and interiors in advance "
+                f"(current plan: {fc.rent_overlap_months} months of overlap)."
+            )
+
+        # Existing EMI closure condition
+        if fc.existing_emi_list:
+            closing_before = any(
+                (min(e.remaining_months, e.expected_closure_month) if e.will_close_early else e.remaining_months) <= possession_m
+                for e in fc.existing_emi_list
+            )
+            if not closing_before:
+                total_existing = sum(e.emi_amount for e in fc.existing_emi_list)
+                conditions.append(
+                    f"Close or plan to close existing EMI obligations (₹{total_existing:,.0f}/month) "
+                    f"before possession (month {possession_m}) to avoid double-EMI burden."
+                )
+        elif fc.existing_emis > 0 and fc.existing_emi_end_month > possession_m:
+            conditions.append(
+                f"Close existing EMI (₹{fc.existing_emis:,.0f}/month) before possession (month {possession_m})."
+            )
+
+        # Salary growth dependency
+        if fc.salary_growth_percent > 10:
+            conditions.append(
+                f"Verify this plan holds at 8% salary growth (currently assumed at {fc.salary_growth_percent:.0f}% — reduce risk of over-optimism)."
+            )
+
+    if verdict_str == "Reconsider":
+        # Suggest rough down payment increase based on FOIR headroom
+        if total_loan > 0 and full_emi > 0:
+            target_emi = income * 0.40  # Conservative FOIR target
+            if full_emi > target_emi:
+                emi_gap = full_emi - target_emi
+                # Rough reduction: each ₹10L off loan saves ~₹8,200/month (8.5%, 15yr)
+                # Directional estimate only — no binary search per product decision
+                approx_reduction = emi_gap / (full_emi / total_loan) if full_emi > 0 else 0
+                approx_reduction = round(approx_reduction / 500_000) * 500_000  # round to nearest 5L
+                if approx_reduction > 0:
+                    conditions.append(
+                        f"Increase down payment by approximately ₹{approx_reduction:,.0f} to bring EMI "
+                        f"to a manageable level (target EMI ≈₹{target_emi:,.0f}/month vs current ₹{full_emi:,.0f}/month)."
+                    )
+
+    return conditions
+
+
+# ────────────────────────────────────────────────────────────────────────────────
+# GAP 2 — Buffer Erosion Warnings (document §5, §6)
+# ────────────────────────────────────────────────────────────────────────────────
+
+def detect_buffer_erosion_warnings(journey: List[Dict[str, Any]]) -> List[str]:
+    """
+    GAP 2 — One-Time Cash Flow Stress Impact on Buffer (document §5).
+
+    For every month with a one-time payment, reports the before/after buffer.
+    Emits a warning when buffer drops below 3 months after the payment.
+    """
+    warnings: List[str] = []
+    for p in journey:
+        if not p.get("buffer_eroded"):
+            continue
+        before = p.get("buffer_before_payment", 999.0)
+        after  = p.get("buffer_after_payment", 999.0)
+        if after < 3.0 and before > after + 0.5:  # Material erosion
+            one_time = p.get("one_time_payment", 0)
+            label    = p.get("phase_label", f"Month {p['month']}")
+            if after < 1.0:
+                severity = "dangerously low"
+            elif after < 3.0:
+                severity = "below the 3-month safety threshold"
+            else:
+                severity = "tight"
+            warnings.append(
+                f"{label}: After paying ₹{one_time:,.0f}, your emergency buffer drops "
+                f"from {before:.1f} to {after:.1f} months — {severity}."
+            )
+    return warnings
+
+
+
 # ─────────────────────────────────────────────────────────────────────────────
 # Salary growth realism bands (item 29)
 # ─────────────────────────────────────────────────────────────────────────────
@@ -205,10 +417,14 @@ def determine_verdict(
     hard_gates:     List[str] = []
 
     # ── Possession month ───────────────────────────────────────────────────────
-    possession_m = (
-        max(s.timing_months for s in req.payment_journey.steps)
-        if req.payment_journey.steps else 24
-    ) + req.timeline_details.possession_delay_months
+    td = req.timeline_details
+    if pd_det.property_type == "ready_to_move":
+        possession_m = 0
+    elif td.possession_in_months and td.possession_in_months > 0:
+        possession_m = int(td.possession_in_months)
+    else:
+        possession_m = max((s.timing_months for s in req.payment_journey.steps), default=24)
+    possession_m += td.possession_delay_months
 
     # ── RECONSIDER guards (hard structural failures) ───────────────────────────
     reconsider_flags: List[str] = []

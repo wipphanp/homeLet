@@ -107,6 +107,8 @@ class PropertyDetails(BaseModel):
     post_possession_property_tax_monthly: float     = Field(0.0, description="Property tax spread monthly (₹)")
     # Purpose affects thresholds and recommendation tone
     purpose: str                                    = Field("self_use", description="self_use | investment | upgrade | second_home | family | rental_income | emotional")
+    # GAP 10: User-provided expected annual price appreciation for delay trade-off (item 22)
+    expected_price_appreciation_percent: float      = Field(5.0, description="Expected annual property price appreciation % (used in delay trade-off calc)")
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -204,6 +206,7 @@ class LoanDetails(BaseModel):
     interest_rate: float        = Field(8.5, description="Base home loan interest rate %")
     tenure_years: int           = Field(15, description="Loan tenure in years (1–30)")
     loan_amount: Optional[float]= Field(None, description="Explicit loan amount override (₹)")
+    tranche_mode: str           = Field("manual", description="milestone | manual")
     # pre_emi_mode only applies to under_construction; RTM always uses full EMI
     pre_emi_mode: bool          = Field(True, description="True=pre-EMI until possession; False=full EMI from disbursal")
     # Stress test rates — engine auto-runs at base, base+stress_1, base+stress_2
@@ -256,6 +259,7 @@ class PaymentJourney(BaseModel):
 class TimelineDetails(BaseModel):
     possession_month: int
     possession_year: int
+    possession_in_months: int                  = Field(24, description="Months from today to possession (UC) or 0 for RTM")
     # Delay scenario baked into the base run; stress engine runs additional delay scenarios
     possession_delay_months: int                = Field(0, description="0 | 6 | 12 | 24")
     interiors_months_after_possession: int      = Field(2, description="Months after possession when interiors cost hits")
@@ -413,6 +417,17 @@ class EvaluationResult(BaseModel):
 
     # ── Phase journey (full month-by-month) ───────────────────────────────────
     phase_journey: List[Dict[str, Any]]
+
+    # ── GAP 7: Payment coverage ───────────────────────────────────────────────
+    payment_coverage_percent: float         = Field(0.0, description="Total planned payments / total obligation × 100")
+    # below_99 | small_gap | good | extra_buffer
+    payment_coverage_status: str            = Field("", description="Coverage tier: below_99 | small_gap | good | extra_buffer")
+
+    # ── GAP 3: Bank eligibility note ──────────────────────────────────────────
+    bank_eligibility_note: str              = Field("", description="Contrast between bank FOIR eligibility and HomeTruth cash-flow verdict")
+
+    # ── GAP 4: Rent+EMI overlap danger ────────────────────────────────────────
+    rent_overlap_danger: Dict[str, Any]     = Field(default_factory=dict, description="Rent+EMI overlap analysis: is_dangerous, months, extra_burden, stress_ratio")
 
     # ── Buffer journey at key milestones ──────────────────────────────────────
     emergency_buffer_journey: List[Dict[str, Any]]

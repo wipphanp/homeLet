@@ -255,8 +255,46 @@ def _build_one_time_maps(
 
     stamp_duty_total = pd.base_price * (pd.stamp_duty_rate / 100) + pd.registration_fee
 
+    has_explicit_loan_steps = any(
+        (s.funding_source == "Loan")
+        or (s.funding_source == "Mixed" and (s.mixed_loan_amount or 0) > 0)
+        for s in pj.steps
+    )
+
+    if (
+        pd.property_type == "ready_to_move"
+        and req.loan_details.take_loan
+        and req.loan_details.loan_amount
+        and req.loan_details.loan_amount > 0
+        and not has_explicit_loan_steps
+    ):
+        loan_disb[0] = float(req.loan_details.loan_amount)
+
+    if (
+        pd.property_type == "under_construction"
+        and req.loan_details.take_loan
+        and req.loan_details.tranche_mode == "milestone"
+        and req.loan_details.loan_amount
+        and req.loan_details.loan_amount > 0
+        and not has_explicit_loan_steps
+    ):
+        loan_amount = float(req.loan_details.loan_amount)
+        m_total = max(1, int(possession_sim_m))
+        months = [
+            0,
+            int(round(m_total * 0.17)),
+            int(round(m_total * 0.33)),
+            int(round(m_total * 0.50)),
+            int(round(m_total * 0.67)),
+            m_total,
+        ]
+        perc = [0.10, 0.15, 0.15, 0.20, 0.20, 0.20]
+
+        for mo, p in zip(months, perc):
+            loan_disb[mo] = loan_disb.get(mo, 0.0) + loan_amount * p
+
     for step in pj.steps:
-        m = int(step.timing_months)
+        m = 0 if pd.property_type == "ready_to_move" else int(step.timing_months)
 
         # Determine base amount and GST
         if step.step_type == "Stamp Duty + Registration":
@@ -325,7 +363,11 @@ def build_phase_journey(
 
     # ── Determine possession simulation month ─────────────────────────────────
     # Possession = latest payment tranche timing + any delay
-    if req.payment_journey.steps:
+    if pd_det.property_type == "ready_to_move":
+        possession_sim_m = 0
+    elif td.possession_in_months and td.possession_in_months > 0:
+        possession_sim_m = int(td.possession_in_months)
+    elif req.payment_journey.steps:
         possession_sim_m = max(s.timing_months for s in req.payment_journey.steps)
     else:
         possession_sim_m = 24
@@ -507,6 +549,10 @@ def build_phase_journey(
             "buffer_months":           round(min(buffer_m, 999.0), 1),
             # Flag whether this is a one-time spike or recurring stress
             "is_one_time_spike":       one_time_out > 0 and recurring < income * 0.90,
+            # GAP 2: Buffer erosion — how buffer changes when a one-time payment hits
+            "buffer_before_payment":   round(min((corpus + one_time_out) / recurring, 999.0) if recurring > 0 else 999.0, 1),
+            "buffer_after_payment":    round(min(buffer_m, 999.0), 1),
+            "buffer_eroded":           one_time_out > 0,
         })
 
     return journey, corpus, loan_disb
@@ -521,13 +567,20 @@ def check_corpus_feasibility(
     req: EvaluationRequest,
 ) -> List[Dict[str, Any]]:
     """
-    For each future self-funded tranche, check whether the projected corpus
-    at that month is sufficient.
+    GAP 1 — Self-Funding Source Feasibility Check (document §4).
 
-    A gap here means the user may be counting on future savings that cannot
-    accumulate fast enough — a major missing logic item (document §4).
+    For each future self-funded tranche, checks:
+      1. Whether the projected corpus at that month is sufficient (existing check).
+      2. Whether the user can ACCUMULATE enough from monthly surplus (new check).
 
-    Returns a list of gap dicts: [{month, shortfall, step_type, source}]
+    Accumulation logic:
+        avg_surplus = average positive monthly surplus from month 0 to tranche month
+        potential_savings = avg_surplus × months_until_tranche
+        available = current_corpus_projected + potential_savings  (conservative: uses only surplus)
+        gap = tranche_amount - available
+        if gap > 0 → flag as "Future tranche not yet funded"
+
+    Returns list of gap dicts: [{month, shortfall, step_type, source, gap_type}]
     """
     gaps = []
     for step in req.payment_journey.steps:
@@ -539,17 +592,76 @@ def check_corpus_feasibility(
         month_data = next(
             (p for p in journey if p["month"] == step.timing_months), None
         )
-        if month_data and month_data["liquid_corpus_remaining"] <= 0:
+        if not month_data:
+            continue
+
+        corpus_at_month = month_data["liquid_corpus_remaining"]
+
+        # Determine step self-funded amount
+        pd_ = req.property_details
+        if step.funding_source == "Mixed":
+            step_amount = step.mixed_self_amount
+        elif step.value_type == "% of Property Price":
+            step_amount = pd_.base_price * (step.percent or 0) / 100
+        else:
+            step_amount = float(step.amount or 0)
+
+        # Check 1: corpus already negative at this month (original check)
+        if corpus_at_month <= 0:
             gaps.append({
                 "month":     step.timing_months,
-                "shortfall": abs(month_data["liquid_corpus_remaining"]),
+                "shortfall": abs(corpus_at_month),
                 "step_type": step.step_type,
                 "source":    step.self_funding_source,
+                "gap_type":  "corpus_negative",
                 "message": (
                     f"Your corpus may be insufficient for the '{step.step_type}' "
                     f"payment at month {step.timing_months}. "
-                    f"Consider securing ₹{abs(month_data['liquid_corpus_remaining']):,.0f} "
+                    f"Consider securing ₹{abs(corpus_at_month):,.0f} "
                     f"through {step.self_funding_source} before this date."
                 ),
             })
+            continue
+
+        # Check 2: GAP 1 — Accumulation feasibility
+        # Can the user actually save enough from surplus to fund this tranche?
+        months_ahead = step.timing_months
+        surpluses = [p["surplus"] for p in journey if 0 < p["month"] <= months_ahead and p["surplus"] > 0]
+        avg_monthly_surplus = sum(surpluses) / max(1, len(surpluses)) if surpluses else 0.0
+        potential_savings = avg_monthly_surplus * months_ahead
+
+        # liquid_savings is the starting corpus; add potential savings
+        starting_corpus = req.financial_context.liquid_savings
+        total_available = starting_corpus + potential_savings
+
+        # Total self-funded obligation up to this tranche
+        prior_self_obligations = sum(
+            (s.mixed_self_amount if s.funding_source == "Mixed"
+             else (pd_.base_price * (s.percent or 0) / 100 if s.value_type == "% of Property Price"
+                   else float(s.amount or 0)))
+            for s in req.payment_journey.steps
+            if s.funding_source in ("Self", "Mixed")
+            and s.timing_months <= step.timing_months
+        )
+
+        accumulation_gap = total_self_obligation = prior_self_obligations - total_available
+        if accumulation_gap > 0:
+            gaps.append({
+                "month":        step.timing_months,
+                "shortfall":    round(accumulation_gap, 0),
+                "step_type":    step.step_type,
+                "source":       step.self_funding_source,
+                "gap_type":     "accumulation_gap",
+                "avg_monthly_surplus": round(avg_monthly_surplus, 0),
+                "potential_savings":   round(potential_savings, 0),
+                "message": (
+                    f"Your future self-funded '{step.step_type}' payment of ₹{step_amount:,.0f} "
+                    f"at month {step.timing_months} may not be funded. "
+                    f"With an average monthly surplus of ₹{avg_monthly_surplus:,.0f}, "
+                    f"you can accumulate ₹{potential_savings:,.0f} — "
+                    f"but need ₹{accumulation_gap:,.0f} more. "
+                    f"Consider securing this through {step.self_funding_source} in advance."
+                ),
+            })
+
     return gaps

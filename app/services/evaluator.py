@@ -45,6 +45,9 @@ from app.services.verdict import (
     check_self_funding_gap,
     check_lifestyle_compression,
     _salary_growth_band,
+    detect_rent_overlap_danger,
+    build_can_proceed_if_conditions,
+    detect_buffer_erosion_warnings,
 )
 from app.services.recommendations import (
     build_recommendations,
@@ -107,16 +110,37 @@ def validate_request(req: EvaluationRequest) -> None:
         raise ValueError("Payment journey must have at least one step.")
     if not ld.take_loan and any(s.funding_source == "Loan" for s in pj.steps):
         raise ValueError("Loan set to No, but payment steps include Loan-funded entries.")
+    if ld.take_loan:
+        has_loan_steps = any(s.funding_source in ("Loan", "Mixed") for s in pj.steps)
+        if pd_.property_type == "ready_to_move":
+            if not has_loan_steps and (not ld.loan_amount or ld.loan_amount <= 0):
+                raise ValueError("Loan amount is required when taking a loan for a ready-to-move property (or mark some steps as Loan-funded).")
+        if pd_.property_type == "under_construction":
+            if req.timeline_details.possession_in_months <= 0:
+                raise ValueError("Target completion (months) must be greater than 0 for under-construction properties.")
+            if has_loan_steps:
+                for s in pj.steps:
+                    if s.funding_source in ("Loan", "Mixed") and s.timing_months > req.timeline_details.possession_in_months:
+                        raise ValueError("Loan tranche timing cannot exceed target completion month for under-construction properties.")
+            if ld.tranche_mode == "milestone" and not has_loan_steps:
+                if not ld.loan_amount or ld.loan_amount <= 0:
+                    raise ValueError("Loan amount is required for milestone-based tranche calculation.")
     if ld.interest_rate < 4 or ld.interest_rate > 18:
         raise ValueError(f"Interest rate {ld.interest_rate}% is outside the valid range (4–18%).")
     if ld.tenure_years < 1 or ld.tenure_years > 30:
         raise ValueError(f"Loan tenure {ld.tenure_years} years is outside the valid range (1–30).")
 
-    total_loan = sum(
+    loan_from_steps = sum(
         s.mixed_loan_amount if s.funding_source == "Mixed"
         else (pd_.base_price * (s.percent or 0) / 100 if s.value_type == "% of Property Price" else (s.amount or 0))
         for s in pj.steps if s.funding_source in ("Loan", "Mixed")
     )
+    if ld.take_loan and loan_from_steps > 0:
+        total_loan = loan_from_steps
+    elif ld.take_loan and ld.loan_amount and ld.loan_amount > 0:
+        total_loan = ld.loan_amount
+    else:
+        total_loan = 0.0
     cost = calculate_total_cost(pd_)["total_cash_you_will_pay"]
     if total_loan > cost * 1.05:
         raise ValueError("Loan-funded amount exceeds total property cost — please verify payment entries.")
@@ -168,18 +192,40 @@ def _input_quality_warnings(req: EvaluationRequest) -> List[str]:
             "most families need 1–3 months for interiors and shifting."
         )
 
-    if any(
-        s.funding_source in ("Loan", "Mixed")
-        and s.step_type in ("Stamp Duty + Registration",)
-        for s in req.payment_journey.steps
-    ):
+    # GAP 9: Proactively warn for stamp duty/GST/registration marked as loan-funded
+    atypical_loan_funded = [
+        s for s in req.payment_journey.steps
+        if s.funding_source in ("Loan", "Mixed")
+        and s.step_type in ("Stamp Duty + Registration", "Other Charges", "GST")
+    ]
+    if atypical_loan_funded:
+        atypical_names = ', '.join(s.step_type for s in atypical_loan_funded)
+        total_atypical = sum(
+            s.mixed_loan_amount if s.funding_source == "Mixed"
+            else (pd_.base_price * (s.percent or 0) / 100 if s.value_type == "% of Property Price" else float(s.amount or 0))
+            for s in atypical_loan_funded
+        )
         warns.append(
-            "Stamp duty and registration are typically self-funded — "
-            "verify your lender will cover these components."
+            f"Stamp duty, registration, and GST (₹{total_atypical:,.0f}) are marked as loan-funded. "
+            f"Banks typically do NOT fund {atypical_names}. "
+            "Please confirm with your lender — you may need to arrange this amount separately."
         )
 
     if fc.liquid_savings < income * 3:
         warns.append("Current liquid savings are below 3 months of income — low starting buffer.")
+
+    if ld.take_loan and ld.loan_amount and ld.loan_amount > 0:
+        loan_from_steps = sum(
+            s.mixed_loan_amount if s.funding_source == "Mixed"
+            else (pd_.base_price * (s.percent or 0) / 100 if s.value_type == "% of Property Price" else (s.amount or 0))
+            for s in req.payment_journey.steps if s.funding_source in ("Loan", "Mixed")
+        )
+        if loan_from_steps > 0:
+            diff_pct = abs(loan_from_steps - ld.loan_amount) / max(1.0, float(ld.loan_amount)) * 100
+            if diff_pct > 10:
+                warns.append(
+                    f"Loan amount (₹{ld.loan_amount:,.0f}) differs from loan tranches in payment journey (₹{loan_from_steps:,.0f})."
+                )
 
     if pd_.property_type == "under_construction" and req.timeline_details.possession_delay_months == 0:
         warns.append(
@@ -300,8 +346,25 @@ def _build_five_layers(
     ]
     l3 = Layer3Journey(phase_labels=phase_labels, phase_summaries=phase_summaries)
 
-    # Layer 4 — top 3 reasons
-    l4 = Layer4WhyVerdict(top_reasons=(reasoning + risks)[:3])
+    # Layer 4 — GAP 8: structured worst-month breakdown
+    _w = worst
+    worst_components = {k: v for k, v in {
+        'Pre-EMI': _w.get('pre_emi', 0),
+        'Home loan EMI': _w.get('full_emi', 0),
+        'Rent': _w.get('rent', 0),
+        'Existing EMI': _w.get('existing_emi', 0),
+        'Maintenance': _w.get('maintenance', 0),
+        'Living expenses': _w.get('living_expenses', 0),
+        'One-time payment': _w.get('one_time_payment', 0),
+    }.items() if v > 0}
+    components_str = ', '.join(f'₹{v:,.0f} ({k})' for k, v in sorted(worst_components.items(), key=lambda x: -x[1]))
+    worst_month_breakdown = (
+        f"At month {_w.get('month', 0)} ({_w.get('phase_label', 'Peak')}): "
+        f"total outflow ₹{_w.get('total_outflow', 0):,.0f} = {components_str}. "
+        f"Against income of ₹{_w.get('income', 0):,.0f}, this leaves ₹{_w.get('surplus', 0):,.0f} surplus."
+    )
+    top_reasons = (reasoning + risks)[:2] + [worst_month_breakdown]
+    l4 = Layer4WhyVerdict(top_reasons=top_reasons[:3])
 
     # Layer 5 — what to do
     l5 = Layer5WhatToDo(
@@ -356,17 +419,61 @@ def evaluate(req: EvaluationRequest) -> EvaluationResult:
     foir        = (emi + (sum(e.emi_amount for e in fc.existing_emi_list) if fc.existing_emi_list else fc.existing_emis)) / income if income > 0 else 0.0
     stress_foir = (stress_emi_2pct + (sum(e.emi_amount for e in fc.existing_emi_list) if fc.existing_emi_list else fc.existing_emis)) / income if income > 0 else 0.0
 
-    # Possession month in simulation
-    possession_m = (
-        max(s.timing_months for s in req.payment_journey.steps)
-        if req.payment_journey.steps else 24
-    ) + req.timeline_details.possession_delay_months
+    td = req.timeline_details
+    if pd_.property_type == "ready_to_move":
+        possession_m = 0
+    elif td.possession_in_months and td.possession_in_months > 0:
+        possession_m = int(td.possession_in_months)
+    else:
+        possession_m = max((s.timing_months for s in req.payment_journey.steps), default=24)
+    possession_m += td.possession_delay_months
 
     # ── 5. Checks ─────────────────────────────────────────────────────────────
     gap             = check_self_funding_gap(req, journey)
     feasibility_gaps = check_corpus_feasibility(journey, req)
     lifestyle_warn  = check_lifestyle_compression(req)
     input_warns     = _input_quality_warnings(req)
+
+    # GAP 7: Payment coverage calculation
+    total_planned_payments = sum(
+        (s.mixed_self_amount + s.mixed_loan_amount) if s.funding_source == "Mixed"
+        else (pd_.base_price * (s.percent or 0) / 100 if s.value_type == "% of Property Price" else float(s.amount or 0))
+        for s in req.payment_journey.steps
+    )
+    payment_coverage_pct = (total_planned_payments / total_cost * 100) if total_cost > 0 else 0.0
+    if payment_coverage_pct < 99:
+        payment_coverage_status = "below_99"
+    elif payment_coverage_pct < 100:
+        payment_coverage_status = "small_gap"
+    elif payment_coverage_pct <= 101:
+        payment_coverage_status = "good"
+    else:
+        payment_coverage_status = "extra_buffer"
+
+    # GAP 3: Bank eligibility vs HomeTruth affordability note
+    bank_eligible_foir = ((emi + (sum(e.emi_amount for e in fc.existing_emi_list) if fc.existing_emi_list else fc.existing_emis)) / income) if income > 0 else 0.0
+    bank_foir_limit = 0.55
+    bank_eligible = bank_eligible_foir <= bank_foir_limit
+    if bank_eligible:
+        bank_eligibility_note = (
+            f"Bank FOIR eligibility: {bank_eligible_foir:.0%} ≤ {bank_foir_limit:.0%} limit — your loan likely qualifies. "
+            "However, bank eligibility ≠ affordability. HomeTruth evaluates month-by-month cash flow safety, "
+            "not just the FOIR ratio. A bank-eligible loan can still strain your lifestyle."
+        )
+    else:
+        bank_eligibility_note = (
+            f"Bank FOIR: {bank_eligible_foir:.0%} exceeds typical bank limit of {bank_foir_limit:.0%}. "
+            "Your loan application may face scrutiny — consider reducing loan amount or closing existing EMI first."
+        )
+
+    # GAP 4: Rent+EMI overlap danger analysis
+    think_thresh = 0.90  # default; personalised below if needed
+    rent_overlap_danger_result = detect_rent_overlap_danger(journey, req, possession_m, think_thresh)
+
+    # GAP 2: Buffer erosion warnings
+    buffer_erosion_warns = detect_buffer_erosion_warnings(journey)
+    if buffer_erosion_warns:
+        input_warns.extend(buffer_erosion_warns)
 
     if lifestyle_warn and not any("living expense" in w.lower() for w in input_warns):
         input_warns.append(
@@ -375,9 +482,23 @@ def evaluate(req: EvaluationRequest) -> EvaluationResult:
         )
 
     # ── 6. Verdict ────────────────────────────────────────────────────────────
-    verdict, explanation, reasoning, risks, can_proceed_if, hard_gates = determine_verdict(
+    verdict, explanation, reasoning, risks, can_proceed_if_base, hard_gates = determine_verdict(
         journey, req, gap, lifestyle_warn
     )
+
+    # GAP 5: Enrich can_proceed_if with quantified ₹ conditions
+    can_proceed_if_enriched = build_can_proceed_if_conditions(
+        journey=journey,
+        req=req,
+        verdict_str=verdict.value if hasattr(verdict, 'value') else str(verdict),
+        possession_m=possession_m,
+        total_loan=total_loan,
+        full_emi=emi,
+        income=income,
+        min_safe_surplus=income * 0.05,
+    )
+    # Merge: enriched conditions first, then any base conditions not duplicated
+    can_proceed_if = can_proceed_if_enriched + [c for c in can_proceed_if_base if c not in can_proceed_if_enriched]
 
     # ── 7. Recommendations ────────────────────────────────────────────────────
     recs_structured = build_recommendations(req, journey, verdict, risks, gap)
@@ -440,7 +561,7 @@ def evaluate(req: EvaluationRequest) -> EvaluationResult:
     # Payment timeline preview
     timeline_preview = [
         {
-            "label":  f"{s.step_type} (+{s.timing_months}m)",
+            "label":  f"{s.step_type} (+{0 if pd_.property_type == 'ready_to_move' else s.timing_months}m)",
             "amount": f"₹{(pd_.base_price * (s.percent or 0) / 100 if s.value_type == '% of Property Price' else (s.amount or 0)):,.0f}",
             "source": s.funding_source,
         }
@@ -527,6 +648,13 @@ def evaluate(req: EvaluationRequest) -> EvaluationResult:
         opportunity_cost_note=opp_note,
         # Timeline
         timeline_preview=timeline_preview,
+        # GAP 3: Bank eligibility note
+        bank_eligibility_note=bank_eligibility_note,
+        # GAP 4: Rent+EMI overlap danger
+        rent_overlap_danger=rent_overlap_danger_result,
+        # GAP 7: Payment coverage
+        payment_coverage_percent=round(payment_coverage_pct, 2),
+        payment_coverage_status=payment_coverage_status,
         # Save/resume
         analysis_id=req.analysis_id,
         recalculated_from_saved=req.analysis_id is not None,

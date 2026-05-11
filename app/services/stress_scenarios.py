@@ -110,13 +110,15 @@ def run_possession_delay(
     mutated.timeline_details.possession_delay_months += extra_delay_months
 
     extra_rent = req.financial_context.current_monthly_rent * extra_delay_months
-    # Rough extra pre-EMI (on estimated loan) — directional estimate
-    est_loan = sum(
-        s.mixed_loan_amount if s.funding_source == "Mixed"
-        else (req.property_details.base_price * (s.percent or 0) / 100
-              if s.value_type == "% of Property Price" else (s.amount or 0))
-        for s in req.payment_journey.steps if s.funding_source in ("Loan", "Mixed")
-    )
+    if req.loan_details.take_loan and req.loan_details.loan_amount and req.loan_details.loan_amount > 0:
+        est_loan = float(req.loan_details.loan_amount)
+    else:
+        est_loan = sum(
+            s.mixed_loan_amount if s.funding_source == "Mixed"
+            else (req.property_details.base_price * (s.percent or 0) / 100
+                  if s.value_type == "% of Property Price" else (s.amount or 0))
+            for s in req.payment_journey.steps if s.funding_source in ("Loan", "Mixed")
+        )
     monthly_rate = req.loan_details.interest_rate / 12 / 100
     extra_pre_emi = est_loan * monthly_rate * extra_delay_months
 

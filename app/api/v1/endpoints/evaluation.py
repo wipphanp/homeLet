@@ -43,17 +43,41 @@ router = APIRouter()
 
 def _strip_paid_fields(result: EvaluationResult) -> Dict[str, Any]:
     """
-    For 'free' tier, return a subset of the result.
-    Paid fields: full phase_journey, all stress_scenarios, tax detail.
+    Free tier output: strip heavy paid-only fields.
+
+    FREE includes: verdict, explanation, confidence, Layer1+2,
+      top 3 recs, top 5 risks, bank_eligibility_note, payment_coverage,
+      input_quality_warnings.
+
+    PAID additionally includes: full phase_journey, all 10 recs,
+      all stress scenarios, Layer3+4+5, can_proceed_if, hard_gates,
+      rent_overlap_danger, corpus_feasibility_gaps, buffer journey,
+      full tax breakdown, opportunity_cost_note.
     """
     d = result.dict()
+    # Strip paid-only heavy fields
     d.pop("phase_journey", None)
     d.pop("cash_flow_series", None)
-    # Keep top 3 recommendations only
+    d.pop("emergency_buffer_journey", None)
+    d.pop("corpus_feasibility_gaps", None)
+    d.pop("rent_overlap_danger", None)
+    d.pop("opportunity_cost_note", None)
+    d.pop("layer3", None)
+    d.pop("layer4", None)
+    d.pop("layer5", None)
+    d["can_proceed_if"] = []
+    d["hard_gates"] = []
     d["recommendations_ranked"] = d.get("recommendations_ranked", [])[:3]
-    d["stress_scenarios"] = []   # Scenarios are paid
+    d["recommendations"] = d.get("recommendations", [])[:3]
+    d["stress_scenarios"] = []
+    d["tax_benefits"] = {}
+    d["risks"] = d.get("risks", [])[:5]
+    d["upgrade_prompt"] = (
+        "Upgrade to HomeTruth Full Analysis for: complete month-by-month journey, "
+        "all stress scenarios, 'Can Proceed If' with ₹ thresholds, "
+        "rent+EMI overlap danger analysis, and PDF report."
+    )
     return d
-
 
 def _pdf_escape(text: str) -> str:
     return text.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
@@ -123,7 +147,7 @@ async def evaluate_home_purchase(request: EvaluationRequest):
             return _strip_paid_fields(result)
         return result
     except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc))
+        raise HTTPException(status_code=422, detail={"message": str(exc)})
     except Exception as exc:
         raise HTTPException(
             status_code=400,
@@ -151,7 +175,7 @@ async def compare_properties(request: EvaluationComparisonRequest):
             "comparison":    comparison.dict(),
         }
     except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc))
+        raise HTTPException(status_code=422, detail={"message": str(exc)})
     except Exception:
         raise HTTPException(
             status_code=400,
@@ -179,7 +203,7 @@ async def run_scenarios(request: EvaluationRequest):
             "scenarios":     [s.dict() for s in scenarios],
         }
     except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc))
+        raise HTTPException(status_code=422, detail={"message": str(exc)})
     except Exception:
         raise HTTPException(status_code=400, detail="Scenario run failed.")
 
