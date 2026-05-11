@@ -1,0 +1,1316 @@
+HOMETRUTH — COMPLETE LOGIC DISCUSSION SHEET
+Decision OS Module 1
+1. What HomeTruth Really Does
+HomeTruth answers one question:
+“Can I afford this home across time without silently damaging my cash flow, lifestyle, liquidity, and financial safety?”
+It is not just checking:
+“Can I pay EMI?”
+It checks:
+“Can I survive the full purchase journey?”
+Because a home purchase has different stress points:
+booking stage
+stamp duty stage
+construction-linked payments
+pre-EMI build-up
+rent + pre-EMI overlap
+possession payment
+full EMI start
+rent overlap after possession
+interiors/furnishing cost
+emergency buffer impact
+income growth or income uncertainty
+liquidity exhaustion
+The main output is not EMI.
+The main output is:
+Worst cash-flow stress period + whether the user can survive it safely.
+2. Current Core Logic — Already Correct
+These are already part of our baseline and should remain locked.
+A. Cost Engine
+HomeTruth calculates true total cost.
+For under-construction property:
+property price
+GST on property price
+other charges
+GST on other charges
+stamp duty
+registration
+For ready-to-move property:
+no GST
+property price
+other charges
+stamp duty
+registration
+User-facing label:
+Total Cash You Will Pay
+This is better than saying “agreement value” or “loan value”, because users understand cash commitment.
+B. Payment Schedule Logic
+Payment input should be tranche-based.
+User should enter:
+Tranche 1
+Tranche 2
+Tranche 3
+Tranche 4
+Add more
+Each tranche should capture:
+amount
+timing
+funding source: self / loan / mixed
+This is very important because the user does not naturally think in internal accounting buckets.
+They think:
+“How much do I need to pay now?”
+“How much after 6 months?”
+“How much at possession?”
+So the logic should follow the user’s mental model.
+C. Mixed Funding Logic
+If one tranche is partly self-funded and partly loan-funded, only the loan-funded portion should affect loan disbursement and pre-EMI.
+Example:
+Tranche amount: ₹20L
+Self-funded: ₹8L
+Loan-funded: ₹12L
+Only ₹12L should increase cumulative loan disbursed.
+This is a critical logic point.
+D. Payment Coverage Validation
+HomeTruth must check whether total planned payments cover total obligation.
+Use only one visible coverage logic:
+Total planned payments vs Total Cash You Will Pay
+Not multiple confusing coverage cards.
+Rules:
+below 99%: block final verdict
+99–100%: allow, but mention small gap
+100–101%: good
+above 101%: user has planned extra buffer
+The important logic:
+Coverage must be against total obligation, not only property price.
+E. Pre-EMI and EMI Logic
+For under-construction:
+Before possession:
+pre-EMI on cumulative loan disbursed
+After possession:
+full EMI on total loan amount
+For ready-to-move:
+full EMI starts immediately or very soon after purchase
+This is one of the biggest logic areas. If this is wrong, the product becomes just another bad EMI calculator.
+F. Monthly Stress Engine
+For every phase/month:
+Monthly Outflow = Rent + Existing EMI + New Pre-EMI / EMI + Living Expenses
+Then calculate:
+Monthly Surplus = Income - Outflow
+And:
+Stress Ratio = Outflow / Income
+This is the core HomeTruth engine.
+G. Worst Phase Logic
+Final verdict should be based on the worst phase, not average.
+A user may look okay on average but break badly during:
+possession month
+full EMI start
+rent + EMI overlap
+large self-funded tranche
+interest rate increase
+delayed possession
+HomeTruth must highlight this.
+H. Verdict Labels
+Use only:
+1. Good to Go
+2. Think Carefully
+3. Reconsider
+No “moderate”, “safe”, “unsafe”, “go/no-go”, etc. Keep labels clean and premium.
+3. What Is Missing / Needs to Be Added at Logic Level
+Now the important part: what is still missing or not fully defined.
+4. Missing Logic 1 — Liquid Corpus / Cash Available Logic
+Currently we are calculating monthly burden well, but we also need to check:
+Does the user actually have enough cash to make self-funded payments when required?
+Example:
+A user says:
+₹25L self-funded now
+₹20L self-funded after 12 months
+₹15L self-funded at possession
+But their current liquid savings may be only ₹18L.
+So HomeTruth should not only ask:
+“How much is self-funded?”
+It should also ask:
+“Where will this self-funded money come from?”
+Possible sources:
+current savings
+FD / liquid fund
+mutual fund redemption
+bonus
+ESOP sale
+family support
+sale of existing property
+expected business income
+future savings from salary
+uncertain source
+Logic needed:
+If self-funded tranche is due now and current liquid savings are insufficient:
+strong warning
+If self-funded tranche is due in future and expected from future income:
+calculate whether monthly surplus is enough to accumulate it
+Example:
+Need ₹20L in 12 months.
+Current surplus after expenses is ₹80,000/month.
+Potential saving in 12 months = ₹9.6L.
+Gap = ₹10.4L.
+This should trigger:
+“Your future self-funded tranche is not yet funded.”
+This is a big missing logic piece.
+5. Missing Logic 2 — One-Time Cash Flow Stress
+Current stress engine focuses on monthly outflow.
+But home buying also has one-time stress:
+booking amount
+stamp duty
+registration
+GST payment
+possession charges
+interiors
+brokerage
+shifting
+advance maintenance
+corpus fund
+legal charges
+loan processing fee
+A user may manage monthly EMI but get crushed by one-time payments.
+So HomeTruth should separately track:
+A. Monthly Burden
+Rent + EMI + living expenses.
+B. One-Time Cash Requirement
+Large payments in specific months.
+Example:
+Month 0:
+booking: ₹5L
+stamp duty: ₹10L
+registration: ₹50k
+Month 0 one-time cash required = ₹15.5L
+If user has ₹18L savings, after payment only ₹2.5L remains.
+That affects emergency buffer.
+So HomeTruth must show:
+“After this payment, your liquid buffer may fall from 8 months to 1.5 months.”
+This is very important.
+6. Missing Logic 3 — Emergency Buffer After Each Tranche
+We have buffer months as an input, but we need to connect it dynamically to payment tranches.
+The key question:
+“After paying each self-funded tranche, how much emergency buffer is left?”
+Example:
+Current liquid corpus: ₹25L
+Monthly essential outflow: ₹2.5L
+Buffer = 10 months
+Now user pays ₹15L self-funded.
+Remaining liquid corpus = ₹10L
+Monthly essential outflow = ₹2.5L
+New buffer = 4 months
+So even if EMI is manageable, the purchase has weakened safety.
+HomeTruth should detect:
+buffer before purchase
+buffer after booking
+buffer after each self-funded tranche
+buffer at possession
+buffer after full EMI starts
+This should influence warning tone and recommendations.
+Suggested logic:
+more than 12 months buffer: strong
+6–12 months: comfortable
+3–6 months: acceptable but monitor
+less than 3 months: weak
+less than 1 month: dangerous
+This should not automatically change every verdict, but it should affect confidence and warning tone.
+7. Missing Logic 4 — Interiors / Furnishing / Moving Cost
+This is a big practical gap.
+Most users only calculate property price and EMI. But at possession, they suddenly face:
+interiors
+furniture
+appliances
+modular kitchen
+wardrobes
+lights/fans
+curtains
+shifting
+society deposits
+maintenance advance
+For under-construction property, this cost usually comes exactly when full EMI starts.
+That is dangerous.
+So HomeTruth should ask:
+“Do you want to include estimated interiors and move-in cost?”
+Options:
+no, ignore for now
+basic: 3–5% of property price
+moderate: 5–8%
+premium: 8–12%
+custom amount
+This should be included as a one-time possession-phase cash requirement.
+Example:
+Property price ₹2Cr
+Moderate interiors at 6% = ₹12L
+If this is not planned, HomeTruth should say:
+“Your affordability currently excludes move-in cost. Actual possession stress may be higher.”
+This is not a coding issue. It is a product logic issue.
+8. Missing Logic 5 — Maintenance After Possession
+After possession, rent may stop, but new ownership costs begin.
+These can include:
+society maintenance
+property tax
+higher electricity
+repair fund
+parking maintenance
+club charges
+So after possession, monthly outflow should not only be:
+EMI + living expenses
+It should also include:
+home ownership monthly cost
+Suggested input:
+“Expected monthly maintenance after possession”
+Placeholder:
+₹5,000 to ₹15,000 for mid homes
+₹15,000 to ₹40,000 for premium societies
+custom input
+If user leaves blank, HomeTruth can say:
+“Maintenance not included. Actual post-possession outflow may be higher.”
+This is important because many users think rent goes to zero and only EMI remains. But maintenance replaces part of rent.
+9. Missing Logic 6 — Loan Eligibility vs Affordability
+HomeTruth should clearly separate:
+Bank Eligibility
+“Can a bank give you this loan?”
+Real Affordability
+“Can you live comfortably after taking this loan?”
+A bank may approve EMI up to 50–60% FOIR.
+But HomeTruth may still say:
+“Think Carefully”
+because after rent, existing EMI, school expenses, parents, lifestyle, and emergency buffer, the user is stretched.
+So product logic should never say:
+“You are eligible, therefore you are safe.”
+Instead:
+“Bank eligibility is different from personal affordability.”
+Possible future input:
+approved loan amount
+required loan amount
+FOIR check
+bank EMI eligibility
+But HomeTruth’s verdict should remain based on cash-flow stress, not loan eligibility.
+10. Missing Logic 7 — Existing Loan Closure / EMI Ending Logic
+Currently we capture existing EMI, but we also need to know:
+“Will any existing EMI end during the home purchase journey?”
+Example:
+User has current EMI ₹75,000.
+It ends after 36 months.
+If new full EMI starts after 48 months, the stress is different.
+So existing EMI should not always be treated as permanent.
+Input needed:
+For each existing EMI:
+EMI amount
+remaining months
+loan type
+will you close it early?
+expected closure month
+This matters a lot.
+Example:
+Today:
+rent ₹70k
+existing EMI ₹75k
+new pre-EMI ₹30k
+Looks tight.
+But if existing EMI ends before full EMI starts, affordability improves sharply.
+Without this, HomeTruth may over-warn.
+11. Missing Logic 8 — Bonus / Variable Income / ESOP / Lumpsum Logic
+Many salaried users do not only have monthly salary. They may have:
+annual bonus
+performance incentive
+ESOP vesting
+RSU vesting
+business income
+family support
+property sale proceeds
+But these are not equally reliable.
+So HomeTruth should treat income in two buckets:
+A. Stable Monthly Income
+Salary, fixed income, spouse salary, stable rent income.
+B. Non-Monthly / Uncertain Income
+Bonus, ESOP, expected inheritance, property sale, business payout.
+The verdict should primarily rely on stable monthly income.
+Bonus/ESOP can support:
+corpus building
+self-funded tranches
+loan prepayment
+emergency buffer
+But HomeTruth should not blindly use variable income to justify monthly affordability.
+Example warning:
+“This plan works only if your expected bonus/ESOP is received on time. Without it, your Month 18 payment has a ₹12L funding gap.”
+This is a very important logic addition.
+12. Missing Logic 9 — Spouse / Co-Borrower Income Logic
+Home buying is often family-based.
+Need to ask:
+“Is this purchase supported by another income?”
+Examples:
+spouse income
+parent contribution
+sibling contribution
+joint loan
+rental income
+But HomeTruth should classify this income:
+stable and committed
+partial support
+uncertain support
+one-time support only
+Example:
+If spouse income is included but spouse may pause work after childbirth, that is a risk. The system does not need to ask sensitive questions upfront, but it can ask:
+“Is this income expected to continue for the full loan journey?”
+Options:
+yes, stable
+uncertain
+one-time support only
+This affects confidence and warnings.
+13. Missing Logic 10 — Interest Rate Stress Test
+Current logic uses one interest rate.
+But home loans are floating-rate products.
+So HomeTruth should show at least one stress view:
+“What happens if interest rate increases by 1% or 2%?”
+Example:
+Base rate: 8.5%
+Stress case: 9.5% or 10.5%
+Impact:
+EMI increases
+pre-EMI increases
+surplus reduces
+verdict may change
+This should not overload the first version, but logically it is very important.
+Minimum logic:
+Show base case and stress warning:
+“If interest rate rises by 1%, your EMI may increase by approx ₹X/month.”
+For risky cases, this should trigger a stronger warning.
+14. Missing Logic 11 — Possession Delay Logic
+Under-construction homes often get delayed.
+HomeTruth should not blindly assume possession happens exactly on time.
+A delay affects:
+rent continues longer
+pre-EMI continues longer
+full EMI starts later
+interior cost shifts later
+liquidity planning changes
+tax benefit timing may change
+Need simple input:
+“Do you want to test possession delay?”
+Options:
+no delay
+6 months delay
+12 months delay
+24 months delay
+custom
+This is especially important for under-construction homes.
+Example:
+If possession delayed by 12 months:
+rent continues 12 more months
+pre-EMI continues 12 more months
+cash flow burden may remain tight longer
+HomeTruth should classify:
+manageable delay
+painful delay
+dangerous delay
+15. Missing Logic 12 — Rent + EMI Overlap Logic
+We already have rent logic, but it needs stronger treatment.
+Worst stress often comes when:
+possession happens
+full EMI starts
+rent continues for 2–6 months
+interiors are being done
+family has not shifted yet
+So HomeTruth should specifically identify:
+“Rent-overlap risk”
+Input:
+After possession, rent:
+stops immediately
+continues for 1 month
+continues for 3 months
+continues for 6 months
+continues same indefinitely
+reduces to custom amount
+Output:
+“Your most dangerous phase is not purchase. It is the rent + EMI overlap after possession.”
+This is very practical and should be highlighted.
+16. Missing Logic 13 — Tax Benefit / HRA Logic
+This is not the main product logic, but it should be acknowledged.
+Home purchase affects tax through:
+HRA if user continues renting
+home loan interest deduction
+principal repayment under old regime
+self-occupied vs let-out property
+under-construction interest treatment
+old vs new tax regime
+But this can become complicated.
+Recommended approach:
+Do not make tax the main verdict in v1.
+But include an optional insight:
+“Tax benefits may improve effective cost, but affordability should first be checked before tax benefit.”
+Important logic:
+HomeTruth should not approve a risky purchase just because of tax benefit.
+Tax is secondary. Cash flow is primary.
+17. Missing Logic 14 — Investment / Opportunity Cost Logic
+We already included opportunity cost subtly, but it needs more structured use.
+HomeTruth should compare:
+“What this purchase locks in every month”
+Not as anti-home-buying advice, but as decision awareness.
+Trigger opportunity cost when:
+verdict is Think Carefully or Reconsider
+peak monthly outflow is very high
+self-funded corpus is large
+emergency buffer falls sharply
+tenure is long
+user is young and flexibility matters
+Possible output:
+“This decision commits ₹1.8L/month at peak. Over 5 years, that is ₹1.08Cr of cash flow. You may want to compare this with delaying purchase, keeping flexibility, or building a stronger corpus first.”
+Do not overdo investment projections. Keep it as a decision lens, not MF-selling logic.
+18. Missing Logic 15 — Property Purpose Logic
+Affordability depends on why the user is buying.
+Need to ask:
+“What is the purpose of this purchase?”
+Options:
+self-use
+investment
+upgrade
+second home
+for parents/family
+rental income property
+emotional/family decision
+Why this matters:
+Self-use
+Cash-flow safety and rent replacement matter most.
+Investment
+Rental yield, opportunity cost, and exit risk matter more.
+Upgrade
+Need to compare current living cost vs future ownership cost.
+Second home
+Should be stricter because it is not essential consumption.
+Emotional/family purchase
+Can allow softer tone, but still show risk clearly.
+HomeTruth should not judge the purpose, but it should adjust recommendations.
+Example:
+For self-use:
+“This may still be acceptable if it improves family stability and rent stops.”
+For investment:
+“Rental income does not justify the cash-flow stress unless capital appreciation is your main thesis.”
+19. Missing Logic 16 — Rental Income Logic
+If the user is buying an investment property or keeping existing property, rental income may matter.
+Need to capture:
+expected rent from new property
+expected start month
+occupancy assumption
+maintenance deduction
+vacancy buffer
+Important:
+Do not treat expected rent as guaranteed.
+Use maybe 80–90% of expected rent for conservative affordability.
+Example:
+Expected rent: ₹40,000
+Conservative rent considered: ₹32,000
+Output:
+“This plan depends partly on rental income. If the property remains vacant for 3 months, your stress increases.”
+20. Missing Logic 17 — Affordability Threshold Personalization
+Current threshold says:
+good if worst outflow <= 85–90%
+think carefully around 90–110%
+reconsider above 110%
+But this should be adjusted based on profile.
+Example:
+A single person with no dependents can survive higher stress.
+A family with infant, parents, school fees, medical risk should be more conservative.
+So HomeTruth should eventually consider:
+dependents
+children
+parents dependent
+job stability
+income variability
+emergency buffer
+existing responsibilities
+age/life stage
+Do not ask too many questions initially, but at least capture:
+“Number of dependents”
+And maybe:
+“Income stability”
+Options:
+very stable
+reasonably stable
+variable
+uncertain
+Then verdict tone can adjust.
+21. Missing Logic 18 — Life Event Risk
+Home buying often overlaps with life events:
+child birth
+school admission
+job change
+relocation
+parents’ medical needs
+car purchase
+business plan
+foreign education
+marriage
+second child
+HomeTruth should have one simple question:
+“Any major planned expense in next 3–5 years?”
+Options:
+child education
+car purchase
+medical expense
+business investment
+relocation
+family event
+none
+custom
+This should not become a full financial planning product, but it should warn:
+“Your home purchase appears manageable, but your margin becomes thin before your planned ₹X expense.”
+This is very aligned with Decision OS thinking.
+22. Missing Logic 19 — Price Increase vs Delay Trade-Off
+One recommendation category is “delay purchase”, but users will ask:
+“What if price increases?”
+So HomeTruth should handle delay carefully.
+If recommending delay, it should say:
+“Delay helps only if the benefit of extra corpus is higher than likely price increase.”
+Basic logic:
+If user delays 12 months:
+savings added
+income may grow
+property price may rise
+loan amount may change
+affordability may improve or worsen
+Optional input:
+Expected property price increase %
+This can be an advanced insight, not mandatory.
+But the recommendation should not blindly say “delay” without acknowledging price risk.
+23. Missing Logic 20 — Down Payment / Loan Amount Optimization
+Recommendations should not just say:
+“Increase down payment.”
+They should calculate approximate impact.
+Examples:
+reduce loan by ₹10L
+reduce loan by ₹20L
+reduce loan by ₹30L
+shift one tranche from loan-funded to self-funded
+increase upfront corpus by ₹X
+Output:
+“Reducing loan by ₹20L lowers EMI by approx ₹16,000/month and improves peak surplus from ₹20,000 to ₹36,000.”
+This is one of the most valuable product behaviors.
+The recommendation engine must be specific, not generic.
+24. Missing Logic 21 — Payment Timing Optimization
+HomeTruth should not only judge the current schedule. It should suggest:
+“Can the payment timing be changed?”
+Examples:
+shift larger payment closer to possession
+reduce upfront self-funding
+use loan earlier or later
+avoid bunching self-funded payments
+restructure builder schedule if possible
+negotiate possession-linked payment
+Example output:
+“Your stress is high because ₹35L self-funded payment and full EMI start happen close together. If ₹15L can be shifted by 6 months, your buffer remains above 6 months.”
+This is very useful because many users can negotiate payment timing.
+25. Missing Logic 22 — Construction-Linked vs Time-Linked Risk
+Payment schedule can be:
+time-linked
+construction-linked
+possession-linked
+custom
+This matters because time-linked payment is riskier if construction is slow.
+HomeTruth should at least capture:
+“Is this payment linked to time or construction milestone?”
+Why?
+If user pays 40% in one year but possession is after 4 years, cash stress starts early.
+If construction-linked, payments may move with project progress.
+This can be optional but useful.
+26. Missing Logic 23 — Loan Disbursement Timing vs Payment Timing
+In real life, a bank may not disburse exactly when the user expects.
+Especially for:
+stamp duty
+GST
+other charges
+parking
+interiors
+society corpus
+registration
+brokerage
+Some costs may not be loan-funded.
+So if user marks a tranche as loan-funded, HomeTruth should ask or warn:
+“Check whether bank will fund this component.”
+At logic level:
+agreement value usually loan-friendly
+stamp duty/registration usually self-funded, sometimes included differently
+GST may or may not be funded depending lender/product
+other charges may be partly funded
+interiors usually separate loan, not always part of home loan
+Do not make this too complex in UI, but add warning:
+“Loan-funded assumption should be checked with lender.”
+This is important.
+27. Missing Logic 24 — Under-Construction Interest Accumulation Options
+Default is pre-EMI, which is correct.
+But there are real-world variants:
+1. pre-EMI until possession
+2. full EMI from first disbursement
+3. EMI starts after full disbursement
+4. moratorium/subvention schemes
+5. builder subvention — risky
+For v1 default:
+pre-EMI until possession
+But discussion should include:
+advanced toggle later for full EMI from start
+Also, builder subvention should be treated cautiously.
+HomeTruth should warn:
+“Subvention may reduce visible burden now but can hide risk. Check who pays interest and when EMI starts.”
+28. Missing Logic 25 — Prepayment Logic
+Many users plan:
+“I will prepay using bonus.”
+HomeTruth should support this later.
+Input:
+planned prepayment amount
+timing
+source
+recurring or one-time
+Impact:
+EMI reduces, or
+tenure reduces
+For simplicity, HomeTruth can initially model:
+prepayment reduces outstanding loan and recalculates EMI
+But even without full coding now, the logic should exist.
+Important warning:
+“Do not rely on uncertain prepayment to justify unaffordable EMI.”
+29. Missing Logic 26 — Salary Growth Realism
+Currently salary growth is entered.
+Need to check realism.
+If user enters:
+0–8%: normal
+8–15%: optimistic but possible
+15%+: aggressive
+25%+: unrealistic unless job change/business case
+HomeTruth should not block but warn:
+“This result depends heavily on high salary growth. If growth is lower, affordability may change.”
+Also show base case with 0% growth or lower growth for risky cases.
+30. Missing Logic 27 — Lifestyle Compression Warning
+Living expense percent is included, but we need to explicitly detect when affordability depends on unrealistic lifestyle cuts.
+Example:
+User currently spends ₹1.2L/month.
+They enter living expense ₹50k to make home affordable.
+HomeTruth should say:
+“This plan works only if your household living expense reduces sharply. That may not be realistic.”
+Logic:
+Ask either:
+current actual monthly expense
+expected future living expense
+If expected is much lower than current, warn.
+This is important because people manipulate calculators emotionally.
+31. Missing Logic 28 — Minimum Surplus Rule
+Stress ratio alone is not enough.
+For high-income users, 90% stress may still leave ₹80k surplus.
+For lower-income users, 85% stress may leave only ₹15k.
+So verdict should use both:
+stress ratio
+absolute monthly surplus
+Example:
+Income ₹10L
+Outflow ₹9L
+Surplus ₹1L — maybe manageable.
+Income ₹2L
+Outflow ₹1.75L
+Surplus ₹25k — very tight.
+Need minimum surplus logic.
+Suggested simple rule:
+HomeTruth should flag if surplus after all obligations is below:
+10% of income, or
+a user-defined minimum safety amount, or
+2–3 months of average living expense over a short period
+For discussion:
+“The system should not only check percentage. It should check actual rupees left.”
+32. Missing Logic 29 — Sustained Stress vs Temporary Spike
+Already mentioned, but needs sharper logic.
+A one-month spike should not automatically create Reconsider.
+Example:
+Stamp duty month creates 105% stress for one month, but after that user is fine.
+That is different from:
+18 months of negative surplus
+So HomeTruth should classify:
+Temporary Spike
+Short period, manageable with buffer.
+Sustained Stress
+Repeated or long period of tight/negative cash flow.
+Output language:
+Temporary:
+“This is a short stress spike. Keep liquidity ready.”
+Sustained:
+“This is not a one-time issue. Your cash flow remains stretched for X months.”
+This is core to good decisioning.
+33. Missing Logic 30 — Confidence Should Depend on Assumption Quality
+Confidence should not just depend on fields filled.
+It should depend on assumption quality.
+High confidence:
+payment schedule known
+funding source clear
+possession date known
+loan terms known
+current expenses known
+liquid corpus known
+rent behavior known
+Medium confidence:
+some estimates
+future income assumed
+other charges approximate
+interiors excluded
+rent behavior uncertain
+Low confidence:
+vague payment timing
+loan amount unclear
+possession unknown
+self-funding source unknown
+large future income assumptions
+User-facing:
+“This result is reliable based on your current inputs.”
+or
+“This result may change materially if payment timing, possession, or funding source changes.”
+34. Missing Logic 31 — Emotional Decision Layer
+Home buying is emotional. HomeTruth should not sound like a bank rejection engine.
+It should say:
+“This may still be worth doing, but only if you plan X, Y, Z.”
+Example:
+If verdict is Think Carefully:
+Bad output:
+“Not affordable.”
+Better output:
+“This is not impossible, but the decision becomes fragile during Month 24–36. You need higher self-funding, lower rent overlap, or stronger buffer before proceeding.”
+This tone matters.
+HomeTruth should be firm, but not demotivating.
+35. Missing Logic 32 — Recommendation Ranking
+Recommendations should not be randomly shown.
+They should be ranked by:
+1. highest impact on worst stress
+2. easiest to execute
+3. most relevant to the user’s actual issue
+Example:
+If peak stress is caused by high pre-EMI:
+Recommend:
+increase self-funding
+delay loan disbursement
+restructure tranche timing
+If peak stress is caused by rent overlap:
+Recommend:
+reduce rent overlap
+shift earlier
+negotiate possession timing
+plan interiors faster
+If peak stress is caused by low buffer:
+Recommend:
+delay booking
+build corpus
+reduce upfront self-funding
+avoid interiors overspend
+Every recommendation should answer:
+what to do
+why it matters
+rupee impact
+difficulty
+36. Missing Logic 33 — Explainability
+The product should not simply say:
+“Think Carefully”
+It should say:
+“Why?”
+Minimum explanation:
+worst phase
+monthly income
+monthly outflow
+surplus
+main cause of stress
+what can fix it
+Example:
+“Your verdict is Think Carefully because from Month 25 to Month 36 your rent, existing EMI, and new pre-EMI together push total outflow to ₹3.18L against income of ₹3.4L, leaving only ₹22k surplus.”
+This is the HomeTruth magic.
+The user must feel:
+“This tool understood my situation.”
+37. Missing Logic 34 — Input Quality Warnings
+HomeTruth should gently catch bad input behavior.
+Examples:
+Case 1: User enters very low living expense
+“Living expenses below 25% of income may be unrealistic for many households.”
+Case 2: User enters very high salary growth
+“This result depends on strong income growth.”
+Case 3: User says rent stops immediately after possession
+“Many users have 1–3 months of rent overlap due to interiors/shifting.”
+Case 4: User funds everything through loan
+“Some costs may not be funded by bank. Please verify.”
+Case 5: User has low emergency buffer
+“This decision leaves limited safety margin.”
+These warnings should improve trust.
+38. Missing Logic 35 — Output Should Have 5 Layers
+Final result should not be one screen of numbers.
+It should have five clear layers:
+Layer 1: Verdict
+Good to Go / Think Carefully / Reconsider
+Layer 2: Peak Stress
+Worst phase, outflow, income, surplus.
+Layer 3: Affordability Journey
+Early → Mid → Peak Stress → Stabilization
+Layer 4: Why This Verdict
+Top 2–3 reasons.
+Layer 5: What To Do
+Dynamic recommendations with rupee impact.
+This is enough for a user. No need to overload.
+39. Missing Logic 36 — “Can Proceed If” Conditions
+This is very useful.
+For Think Carefully cases, HomeTruth should say:
+“You can proceed if…”
+Examples:
+you keep at least ₹15L emergency buffer after booking
+you reduce loan by ₹20L
+you avoid rent overlap beyond 2 months
+existing EMI closes before full EMI starts
+salary grows at least 8%
+interiors are capped at ₹10L
+This makes HomeTruth actionable.
+For Reconsider cases:
+“Do not proceed unless…”
+Examples:
+property price reduces by ₹X
+down payment increases by ₹Y
+EMI reduces by ₹Z
+possession timeline changes
+income increases by ₹A/month
+This is powerful.
+40. Missing Logic 37 — What Should Not Be Overbuilt Now
+Important for team alignment.
+Do not overbuild these in the first serious version:
+property recommendation engine
+legal title check
+builder rating
+bank loan comparison
+detailed tax calculator
+detailed investment projection
+city/property appreciation prediction
+credit score engine
+exact amortization schedule screen
+too many graphs
+too many financial planning questions
+HomeTruth’s core should remain:
+Can this specific home fit this specific person’s cash flow across time?
+41. Final Clean Logic Flow
+This is the clean product logic flow.
+Step 1: Property Cost
+Ask:
+under construction or ready-to-move
+property price
+other charges
+stamp duty
+registration
+GST logic based on property type
+optional interiors/move-in cost
+optional post-possession maintenance
+Output:
+Total Cash You Will Pay
+Step 2: Financial Context
+Ask:
+monthly salary
+other stable income
+spouse/co-borrower income, if any
+existing EMIs
+current rent
+living expenses
+liquid corpus
+emergency buffer
+dependents
+income stability
+planned major expenses
+Output:
+Current monthly capacity and safety margin
+Step 3: Loan Details
+Ask:
+home loan required?
+interest rate
+tenure
+expected loan amount
+pre-EMI or full EMI mode
+floating-rate stress test later
+Output:
+EMI/pre-EMI behavior
+Step 4: Payment Tranches
+Ask each payment as a timeline event:
+amount
+timing
+label
+self/loan/mixed
+source of self-funding
+whether bank will fund loan component
+Output:
+Payment coverage + disbursement schedule
+Step 5: Possession / Rent Logic
+Ask:
+possession month
+rent before possession
+rent after possession
+rent overlap months
+possession delay scenario
+interiors timing
+maintenance after possession
+Output:
+Real post-possession burden
+Step 6: Stress Engine
+For every phase/month:
+Calculate:
+income
+rent
+existing EMI
+new pre-EMI/EMI
+living expenses
+maintenance
+one-time payments
+remaining corpus
+emergency buffer
+monthly surplus
+stress ratio
+Output:
+Phase-wise affordability journey
+Step 7: Verdict
+Based on:
+worst stress ratio
+lowest surplus
+duration of stress
+emergency buffer
+self-funding gaps
+assumption quality
+income stability
+rent overlap
+possession delay risk
+Verdict:
+Good to Go
+Think Carefully
+Reconsider
+Step 8: Recommendations
+Dynamic, specific, quantified.
+Examples:
+increase self-funding by ₹15L
+reduce loan by ₹20L
+delay purchase by 12 months
+reduce rent overlap
+close existing EMI before possession
+cap interiors
+build emergency buffer
+restructure payment timing
+choose lower-ticket property
+wait for increment/bonus before booking
+Every recommendation should include:
+what to do
+why
+rupee impact
+difficulty
+42. Core Product Positioning
+Core positioning:
+“Our product should not become an EMI calculator. EMI calculators already exist. HomeTruth’s value is that it understands the full home-buying journey across time. It should know when payments happen, how they are funded, how loan disbursement creates pre-EMI, when rent stops, when full EMI starts, and which month or phase becomes dangerous. The verdict should come from the worst stress period, not average affordability. Also, we must not ignore liquidity. A person may afford EMI but still become unsafe if their emergency buffer gets wiped out by stamp duty, self-funded tranches, interiors, or rent overlap. So the product must check both monthly affordability and cash/corpus safety.”
+43. Key Logic Additions Still Needed in the Current Baseline
+The current baseline is strong, but these are the main missing logic additions:
+1. Liquid corpus tracking
+Whether user actually has cash for self-funded tranches.
+2. Self-funding source logic
+Savings, bonus, ESOP, family support, future savings, property sale, etc.
+3. Emergency buffer after each tranche
+Buffer should reduce when self-funded payments are made.
+4. One-time cash stress logic
+Stamp duty, registration, GST, interiors, possession charges.
+5. Interiors and move-in cost
+Very important at possession.
+6. Maintenance after possession
+Rent may stop, but ownership cost begins.
+7. Existing EMI end-date logic
+Existing EMI may close before full EMI starts.
+8. Bonus/ESOP/lumpsum logic
+Should support corpus, but not blindly justify EMI.
+9. Interest-rate stress test
+At least +1% rate impact should be shown.
+10. Possession delay scenario
+Especially for under-construction homes.
+11. Rent-overlap risk
+Often the real danger phase.
+12. Minimum surplus logic
+Not only outflow ratio; actual rupees left matters.
+13. Sustained stress vs temporary spike
+One bad month is different from 18 bad months.
+14. Lifestyle compression warning
+Product should detect unrealistic living expense assumptions.
+15. Purpose of purchase
+Self-use, investment, upgrade, second home — recommendations change.
+16. Dependents / life-stage risk
+Same EMI is different for a bachelor vs a family with child/parents.
+17. Planned future expenses
+Child education, car, medical, business, etc.
+18. Payment timing optimization
+Suggest shifting/restructuring tranches where possible.
+19. Loan-funding assumption warning
+Some costs may not actually be funded by bank.
+20. “Can proceed if” conditions
+Especially for Think Carefully cases.
+44. The Final Product Philosophy
+The logic should always come back to this:
+A home is affordable only if the user can survive the worst phase without destroying monthly surplus, emergency buffer, and future flexibility.
+Not:
+“EMI is less than income, so okay.”
+Not:
+“Bank will give loan, so okay.”
+Not:
+“Property is good, so okay.”
+The HomeTruth answer should be:
+“This home is / is not good for your cash flow, timing, and life situation.”
+This is the working logic baseline for HomeTruth.
+
+45. BRD Items Now Added Into the Logic Sheet
+The BRD contains several important product and logic items that were not fully captured in the earlier Logic Sheet. These are now part of the HomeTruth logic baseline. The Logic Sheet remains the working document for product decisioning; the BRD remains useful for engineering, compliance, monetisation, and implementation detail.
+46. Tax Engine — Secondary to Cash Flow, But Still Calculated
+Tax benefit must not become the reason to approve a risky home purchase. Cash flow comes first. However, tax impact is material in Indian home loans and should be shown as a separate effective-cost insight.
+Inputs required:
+tax regime: old / new
+tax slab: 0%, 5%, 10%, 15%, 20%, 30%
+property usage: self-occupied / let-out
+joint applicant tax slab, if applicable
+whether user has already exhausted 80C elsewhere
+Logic:
+Under old regime, principal repayment can qualify under Section 80C up to the applicable annual cap.
+Under old regime, home loan interest can qualify under Section 24(b), subject to self-occupied / let-out treatment.
+Under new regime, self-occupied home loan deductions should generally not be used in affordability relief.
+For let-out property, tax treatment can differ and should be shown separately.
+Under-construction pre-EMI interest should not be treated as immediate monthly tax benefit; it becomes relevant after possession as per tax rules.
+Product behaviour:
+Show tax benefit as "effective monthly relief", not as real cash inflow.
+Do not allow tax relief to convert a structurally unsafe case into Good to Go.
+If the verdict is risky even before tax, say clearly: "Tax benefit may reduce effective cost, but it does not solve the cash-flow stress."
+47. Property Comparison Mode
+HomeTruth should eventually support comparison between two properties using the same engine, not just price comparison.
+Compare Property A vs Property B on:
+Total Cash You Will Pay
+loan amount required
+self-funded cash requirement
+peak monthly outflow
+lowest monthly surplus
+worst stress month / phase
+rent + EMI overlap risk
+interiors and possession cash burden
+emergency buffer after each major payment
+possession delay impact
+rate increase impact
+confidence score
+final verdict
+key recommendations
+Important logic:
+The cheaper property is not always safer if payments are front-loaded.
+The more expensive property may still be manageable if possession is later, income grows, rent stops earlier, or cash flow is smoother.
+Comparison should show "which property is safer for this user", not only "which property is cheaper".
+48. Income Shock / Job-Loss Stress Test
+HomeTruth should not assume income is guaranteed forever. A home purchase is safe only if the user can survive reasonable income disruption.
+Stress scenarios:
+income drops by 20% for 6 months
+income drops by 30% for 6 months
+job loss / zero primary income for 3 months
+variable-income case with 3 weak months
+spouse/co-borrower income pause, if relevant
+Output:
+base case verdict
+shock-case verdict
+months survived using emergency buffer
+cash shortfall, if any
+whether purchase depends too heavily on uninterrupted income
+Example output:
+"In the base case this is manageable. But if income falls by 20% for 6 months, your buffer falls below 2 months. Keep an additional ₹X before proceeding."
+49. Save and Resume Logic
+HomeTruth inputs are not casual calculator inputs. Users may need to confirm figures with spouse, family, broker, builder, or bank.
+Product requirement:
+User should be able to save an analysis and resume it later.
+Share/resume link should not expose personal details in the URL.
+Saved analysis should preserve property cost, tranches, assumptions, verdict, and scenarios.
+If assumptions change later, the system should clearly show that the verdict has been recalculated.
+50. AI Advisory Layer Boundary
+AI can be used as a post-result explanation and scenario companion. AI should not replace the deterministic decision engine.
+Allowed AI role:
+explain the verdict in simple language
+answer "why did I get this verdict?"
+explain worst stress month
+suggest what input to change for improvement
+compare scenarios conversationally
+explain tax, pre-EMI, EMI, rent overlap, and liquidity concepts
+convert output into family-friendly language
+Not allowed:
+AI should not override the calculated verdict without changed inputs.
+AI should not make loan approval promises.
+AI should not give legal, tax-filing, or investment guarantees.
+AI should not push a builder, lender, broker, or product.
+Ground rule:
+The deterministic ledger is the source of truth. AI explains the result; it does not invent a new result.
+51. Legal, Disclaimer, and Data-Privacy Boundary
+HomeTruth is a decision-support tool. It is not a lender, loan-sanction tool, legal advisor, tax advisor, investment advisor, property broker, or credit bureau.
+Required positioning:
+All outputs are advisory.
+Loan approval depends on lender policy, credit bureau, property documents, income verification, and underwriting.
+Tax treatment depends on actual tax regime, property usage, applicable law, and user-specific facts.
+Property quality, title, builder risk, and legal documentation are outside the core affordability verdict.
+User-entered data may be incomplete or wrong; confidence score should reflect assumption quality.
+Data logic:
+Collect only what is needed for the decision.
+Avoid unnecessary sensitive data.
+If analysis is saved, use privacy-safe links and avoid exposing personal data in URLs.
+User should understand what data is stored and why.
+52. Free Output vs Paid Report Logic
+The free output should be useful enough to build trust. The paid report should deepen the same analysis, not hide the basic truth.
+Free output should include:
+verdict
+one-line reason
+worst stress phase
+peak outflow
+lowest surplus
+emergency buffer warning
+top recommendations
+confidence score
+Paid detailed report can include:
+full month-wise or phase-wise cash-flow table
+complete assumptions
+scenario analysis
+rate shock analysis
+delay analysis
+tax-impact view
+property comparison view
+personalised action plan
+family/bank/broker discussion summary
+Important:
+The paid report should not change the verdict. It should provide deeper explanation and documentation of the same logic.
+53. Validation and Sanity Guardrails
+HomeTruth must prevent emotionally manipulated or mathematically broken outputs.
+Validation should catch:
+zero or negative income
+unrealistic income values
+unrealistically low living expenses
+very high living expenses compared with income
+invalid interest rate
+invalid tenure
+possession date mismatch
+payment schedule not matching Total Cash You Will Pay
+loan-funded amount exceeding total cost
+self-funded tranche without cash source
+future self-funding gap
+existing obligations already exceeding income
+old/new regime mismatch for tax benefit
+rent accidentally stopped too early
+interiors excluded in possession-heavy cases
+Tone:
+Validation should be respectful. It should say "Please review" or "This assumption looks unusual", not blame the user.
+54. Home Insurance, Term Cover, Property Tax, and Ownership Cost
+Post-possession cost is not only EMI. Rent may stop, but ownership cost begins.
+Monthly ownership cost should include, wherever relevant:
+society maintenance
+property tax
+home insurance
+loan-linked term cover
+repair fund
+parking maintenance
+club charges
+higher electricity or utilities
+Logic:
+Home insurance should be spread monthly from possession.
+Loan-linked term cover should be spread monthly from loan start / sanction, depending on how paid.
+Property tax can be captured annually and spread monthly.
+If user skips these fields, output should mention: "Ownership costs are partly excluded; actual post-possession burden may be higher."
+55. Carpet-Area Based Maintenance Estimate
+If the user enters carpet area, HomeTruth can suggest a maintenance estimate.
+Simple logic:
+maintenance estimate = carpet area × assumed ₹/sqft maintenance
+allow user override
+use different rough bands for normal, premium, and luxury societies
+Example:
+800 sqft × ₹8/sqft = ₹6,400/month estimated maintenance
+Important:
+This should be a helper estimate, not a forced value. Final input remains editable.
+56. Recommendation Engine by Verdict
+Recommendations should appear for every verdict. Good users also need recommendations, but those recommendations are about protection and optimization. Risky users need corrective recommendations.
+A. Good to Go
+Meaning:
+The home appears manageable across the full timeline, including worst phase, monthly surplus, emergency buffer, rent overlap, and key assumptions.
+Recommendation style:
+Proceed, but protect the decision.
+Typical recommendations:
+keep minimum emergency buffer of ₹X after booking and stamp duty
+confirm with bank which components are loan-funded
+cap interiors at ₹X to preserve buffer
+avoid rent overlap beyond X months
+use bonus/ESOP for optional prepayment, not survival
+consider full EMI earlier only if surplus remains comfortable
+keep cushion for +1% interest-rate increase
+avoid upgrading lifestyle aggressively before possession
+Example output:
+"This looks manageable. Proceed, but keep at least ₹X liquid after all upfront payments and cap interiors within ₹Y."
+B. Think Carefully
+Meaning:
+The home is possible, but only if specific conditions are met. This is not a rejection, but it is not automatic approval.
+Recommendation style:
+Proceed only if.
+Typical recommendations:
+reduce loan by ₹X
+increase self-funding by ₹Y
+build corpus before booking
+close existing EMI before full EMI starts
+cap rent overlap to X months
+cap interiors to ₹X
+shift large self-funded tranche by X months
+confirm bonus/ESOP before relying on it
+use lower salary-growth assumption and retest
+negotiate payment schedule with builder
+Example output:
+"This is workable only if your existing EMI closes before possession and interiors stay below ₹X. Without these, the case becomes Reconsider."
+C. Reconsider
+Meaning:
+The current structure is unsafe. The user may be unable to survive the worst phase without damaging cash flow, liquidity, or future flexibility.
+Recommendation style:
+Do not proceed in current form. Restructure materially.
+Typical recommendations:
+reduce property budget by ₹X
+increase down payment by ₹Y before booking
+delay purchase by 6-12 months to build corpus
+close current EMI first
+choose ready-to-move / lower-risk property if UC delay risk is high
+remove dependence on uncertain bonus/ESOP
+reduce rent overlap sharply
+reduce interiors or defer non-essential interiors
+increase tenure only if it improves cash flow without hiding risk
+look for lower EMI / lower ticket size / better payment schedule
+Example output:
+"Do not proceed in the current structure. To make this viable, property budget needs to reduce by approximately ₹X or upfront corpus needs to increase by ₹Y."
+57. Recommendation Ranking Logic
+Recommendations should not be generic. They should be ranked by what actually improves the user's weakest point.
+Ranking factors:
+impact on worst month
+impact on lowest surplus
+impact on emergency buffer
+realism / difficulty
+whether recommendation is within user's control
+whether recommendation reduces dependence on uncertain assumptions
+whether it improves a one-time cash gap or recurring monthly stress
+Every recommendation should show:
+what to do
+why it matters
+approximate rupee impact
+which risk it solves
+whether it is easy, medium, or hard
+priority: Must Do / Strongly Recommended / Optional
+58. Mixed Funding Final Logic
+User-facing input can allow Self / Loan / Mixed because it matches how buyers think. Internal accounting can split Mixed into two clean rows.
+User sees:
+Tranche amount: ₹20L
+Self-funded: ₹8L
+Loan-funded: ₹12L
+System does:
+₹8L becomes self-funded one-time cash requirement
+₹12L increases cumulative loan disbursement
+pre-EMI is calculated only on the cumulative loan-funded amount
+coverage validation still checks full tranche against Total Cash You Will Pay
+This keeps user experience simple while preserving calculation accuracy.
+59. Analytics and Learning Loop
+This is not part of the verdict engine, but it is important for product improvement.
+Track at product level:
+where users drop off
+which fields create confusion
+most common verdicts
+most common stress phase
+most used recommendations
+whether users rerun scenarios
+whether users download report
+which assumptions users change most often
+Do not let analytics influence the verdict. Analytics improves the product; it does not change truth.
+60. Final Shareable Baseline
+HomeTruth's core decision remains:
+Can this specific user survive this specific home purchase across time without breaking monthly cash flow, liquidity, emergency buffer, and future flexibility?
+The product must evaluate both:
+monthly affordability, and
+cash/corpus safety.
+The verdict must come from the worst stress phase, not average comfort.
+The recommendations must be specific, quantified, and useful for all verdicts.
+The output must be honest even when the user emotionally wants the property to work.
