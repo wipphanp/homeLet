@@ -3,3 +3,4 @@ uvicorn
 jinja2
 pydantic-settings
 python-multipart
+cryptography          # AES-256 Fernet encryption for save/resume shareable links

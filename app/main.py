@@ -18,11 +18,11 @@ templates = Jinja2Templates(directory="app/templates")
 
 @app.get("/")
 async def root(request: Request):
-    return templates.TemplateResponse("index.html", {"request": request})
+    return templates.TemplateResponse(request, "index.html", {"request": request})
 
 @app.get("/evaluate")
 async def evaluate_page(request: Request):
-    return templates.TemplateResponse("evaluate.html", {"request": request})
+    return templates.TemplateResponse(request, "evaluate.html", {"request": request})
 
 # Include API router
 app.include_router(api_router, prefix="/api/v1")
