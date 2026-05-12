@@ -7,7 +7,7 @@ Endpoints:
   POST /scenarios → Standalone scenario bundle (for paid tier)
   POST /save      → Save analysis, return encrypted token
   GET  /resume    → Decrypt token, re-run evaluation, return result
-  POST /pdf       → Generate PDF summary
+  POST /pdf       → Generate PDF report (free: 2-page summary, paid: 13-page full)
 
 Design:
   - All endpoints are stateless and horizontally scalable.
@@ -19,7 +19,8 @@ Design:
 
 from __future__ import annotations
 
-from typing import Any, Dict, Optional
+from datetime import datetime
+from typing import Any, Dict
 
 from fastapi import APIRouter, HTTPException, Query, Response
 
@@ -32,6 +33,7 @@ from app.models.schemas.evaluation import (
 from app.services import evaluator as ev
 from app.services.comparison import build_comparison
 from app.services.persistence import create_save_payload, load_save_payload
+from app.services.pdf_report import generate_free_pdf, generate_paid_pdf
 from app.services.stress_scenarios import run_all_scenarios
 
 router = APIRouter()
@@ -78,55 +80,6 @@ def _strip_paid_fields(result: EvaluationResult) -> Dict[str, Any]:
         "rent+EMI overlap danger analysis, and PDF report."
     )
     return d
-
-def _pdf_escape(text: str) -> str:
-    return text.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
-
-
-def _sanitize(text: str) -> str:
-    text = text.replace("₹", "INR ")
-    return "".join(ch if 32 <= ord(ch) <= 126 else " " for ch in text)
-
-
-def _render_pdf(title: str, lines: list[str]) -> bytes:
-    """Minimal raw PDF renderer — no external dependencies."""
-    y = 780
-    lh = 14
-    content = ["BT", "/F1 14 Tf", "72 800 Td", f"({_pdf_escape(_sanitize(title))}) Tj", "0 -24 Td", "/F1 10 Tf"]
-    for line in [_sanitize(l) for l in lines[:55]]:
-        content.append(f"({_pdf_escape(line)}) Tj")
-        content.append(f"0 -{lh} Td")
-        y -= lh
-        if y < 60:
-            break
-    content.append("ET")
-    cs = "\n".join(content).encode("utf-8")
-    objs: list[bytes] = [
-        b"<< /Type /Catalog /Pages 2 0 R >>",
-        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
-        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
-        b"<< /Length " + str(len(cs)).encode() + b" >>\nstream\n" + cs + b"\nendstream",
-    ]
-    out = bytearray(b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")
-    offs = [0]
-    for i, obj in enumerate(objs, 1):
-        offs.append(len(out))
-        out.extend(f"{i} 0 obj\n".encode())
-        out.extend(obj)
-        out.extend(b"\nendobj\n")
-    xref = len(out)
-    out.extend(b"xref\n")
-    out.extend(f"0 {len(objs)+1}\n".encode())
-    out.extend(b"0000000000 65535 f \n")
-    for o in offs[1:]:
-        out.extend(f"{o:010d} 00000 n \n".encode())
-    out.extend(b"trailer\n")
-    out.extend(f"<< /Size {len(objs)+1} /Root 1 0 R >>\n".encode())
-    out.extend(b"startxref\n")
-    out.extend(f"{xref}\n".encode())
-    out.extend(b"%%EOF\n")
-    return bytes(out)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -268,44 +221,27 @@ async def resume_analysis(data: str = Query(..., description="Encrypted analysis
 @router.post("/pdf")
 async def evaluate_pdf(request: EvaluationRequest):
     """
-    Generate a PDF summary of the evaluation.
-    Free tier: verdict + top warnings + top 3 recommendations.
-    Paid tier: full phase journey, scenarios, tax detail, personalised action plan.
+    Generate a PDF report.
+    Free tier: 2-page verdict summary with upgrade prompt.
+    Paid tier: full 13-page report per BRD §21 specification.
     """
     try:
         result = ev.evaluate(request)
-        ls = result.loan_summary or {}
-
-        lines = [
-            f"Verdict: {result.verdict}",
-            f"Total Cost: INR {result.total_cost:,.0f}",
-            f"Peak Monthly Outflow: INR {result.monthly_outflow_peak:,.0f}",
-            f"Worst Surplus: INR {result.worst_surplus:,.0f}",
-            f"FOIR: {ls.get('foir', 0):.1f}%",
-            f"Emergency Buffer (remaining): {ls.get('emergency_buffer_remaining_months', 0):.1f} months",
-            f"Pre-EMI Peak: INR {ls.get('pre_emi_peak', 0):,.0f}",
-            f"Confidence Level: {result.confidence_level}",
-            "",
-            "Top Risks:",
-        ]
-        lines.extend([f"  - {r}" for r in (result.risks or [])[:5]])
-        lines.append("")
-        lines.append("Top Recommendations:")
-        lines.extend([f"  - {r}" for r in (result.recommendations or [])[:5]])
 
         if request.output_tier == "paid":
-            lines.append("")
-            lines.append("Can Proceed If:")
-            lines.extend([f"  - {c}" for c in (result.can_proceed_if or [])])
-            lines.append("")
-            lines.append("Hard Gates:")
-            lines.extend([f"  - {g}" for g in (result.hard_gates or [])])
+            prop_name = (
+                f"{request.property_details.property_type.replace('_', ' ').title()} Property"
+            )
+            pdf_bytes = generate_paid_pdf(request, result, property_name=prop_name)
+            filename = f"HomeTruth_Report_{request.property_details.property_type}_{datetime.utcnow().strftime('%Y%m%d')}.pdf"
+        else:
+            pdf_bytes = generate_free_pdf(result)
+            filename = "HomeTruth_Verdict_Summary.pdf"
 
-        pdf_bytes = _render_pdf("HomeTruth — Verdict Summary", lines)
         return Response(
             content=pdf_bytes,
             media_type="application/pdf",
-            headers={"Content-Disposition": "attachment; filename=homeTruth_verdict.pdf"},
+            headers={"Content-Disposition": f"attachment; filename={filename}"},
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
