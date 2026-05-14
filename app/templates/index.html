@@ -1,65 +1,349 @@
 {% extends "base.html" %}
 
+{% block title %}GharSoch — Home Buying Decision Intelligence for India | HomeTruth Verdict{% endblock %}
+
+{% block meta_description %}GharSoch gives Indian home buyers a data-driven HomeTruth verdict. Analyse true total cost (GST, stamp duty, registration), month-by-month cash flow, EMI affordability, liquidity stress tests, and get a clear Buy / Caution / Reconsider verdict in minutes.{% endblock %}
+
+{% block meta_keywords %}home buying calculator India, EMI affordability India, home loan eligibility calculator, stamp duty calculator India, property purchase decision, lakh crore calculator, GharSoch, HomeTruth verdict, under construction property India{% endblock %}
+
+{% block canonical_url %}https://gharsoch.in/{% endblock %}
+{% block og_url %}https://gharsoch.in/{% endblock %}
+{% block og_type %}website{% endblock %}
+{% block og_title %}GharSoch — Your HomeTruth Home Buying Verdict{% endblock %}
+{% block og_description %}Go beyond EMIs. GharSoch analyses your full financial picture — true total cost, liquidity, stress scenarios, and a clear verdict. Built for Indian home buyers.{% endblock %}
+
+{% block structured_data %}
+<!-- WebSite structured data -->
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "WebSite",
+  "name": "GharSoch",
+  "alternateName": "HomeTruth by GharSoch",
+  "url": "https://gharsoch.in/",
+  "description": "Intelligent home buying decision platform for Indian buyers. Analyses EMI affordability, liquidity, stress scenarios, and true total cost.",
+  "inLanguage": "en-IN",
+  "potentialAction": {
+    "@type": "SearchAction",
+    "target": {
+      "@type": "EntryPoint",
+      "urlTemplate": "https://gharsoch.in/evaluate"
+    },
+    "query-input": "required name=property_price"
+  }
+}
+</script>
+
+<!-- SoftwareApplication structured data -->
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "GharSoch HomeTruth Evaluator",
+  "applicationCategory": "FinanceApplication",
+  "operatingSystem": "Web",
+  "url": "https://gharsoch.in/evaluate",
+  "description": "A 6-step home buying evaluation tool for Indian buyers. Computes true total cost including GST, stamp duty, and registration; runs month-by-month cash flow simulation; and delivers a HomeTruth verdict with ranked recommendations.",
+  "offers": {
+    "@type": "Offer",
+    "price": "0",
+    "priceCurrency": "INR"
+  },
+  "featureList": [
+    "True total cost calculation (GST, stamp duty, registration)",
+    "Month-by-month cash flow simulation",
+    "EMI affordability and FOIR analysis",
+    "Emergency buffer and liquidity stress tests",
+    "Interest rate and income shock scenarios",
+    "Compound stress scenario (dual shock)",
+    "Save and share analysis via encrypted link",
+    "PDF report generation"
+  ],
+  "inLanguage": "en-IN",
+  "author": {
+    "@type": "Organization",
+    "name": "GharSoch",
+    "url": "https://gharsoch.in/"
+  }
+}
+</script>
+
+<!-- FAQPage structured data -->
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "mainEntity": [
+    {
+      "@type": "Question",
+      "name": "How is GharSoch different from a regular EMI calculator?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "A regular EMI calculator only tells you your monthly instalment. GharSoch simulates your entire financial journey — month by month — including pre-EMI during construction, rent overlap, stamp duty, GST, interiors, and emergency buffer. It gives you a HomeTruth verdict: Good to Go, Think Carefully, or Reconsider."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "What is the true cost of buying a home in India?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "The true cost includes the base property price plus GST (5% for under-construction), stamp duty (typically 5–7%), registration fee, other charges (parking, club, maintenance corpus), and interiors. For a ₹1.3 Cr property, the true all-in cost is typically ₹1.5–1.6 Cr."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "What is pre-EMI and how does it affect affordability?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Pre-EMI is the interest paid on the disbursed loan amount during construction, before full EMI begins at possession. For a ₹1 Cr loan at 8.5%, pre-EMI can be ₹7,000–₹70,000/month depending on how much has been disbursed. GharSoch models this month by month so you see the real cash flow impact."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Is GharSoch free to use?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Yes, the core HomeTruth evaluation is free. It includes the full verdict, worst-phase analysis, top recommendations, and stress scenarios. A paid tier provides the complete month-by-month journey, all stress scenarios, and a 13-page PDF report."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Can I save and share my analysis?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Yes. After running an evaluation, click Save & Share to get an encrypted shareable link. The link is valid for 90 days. No personal data is stored on our servers — only your financial inputs, encrypted."
+      }
+    }
+  ]
+}
+</script>
+{% endblock %}
+
 {% block content %}
-<section class="relative py-24 overflow-hidden bg-earth-50">
+<!-- ═══════════════════════════════════════════════════════════════════════
+     HERO
+════════════════════════════════════════════════════════════════════════ -->
+<section class="relative py-24 overflow-hidden bg-earth-50" aria-labelledby="hero-heading">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
         <div class="text-center max-w-4xl mx-auto">
-            <h1 class="text-5xl md:text-7xl font-bold text-forest-900 serif-heading leading-tight mb-8">
-                Your <span class="text-forest-600">HomeTruth</span> <br>Verdict Awaits.
+            <!-- Trust badge -->
+            <div class="inline-flex items-center gap-2 bg-forest-50 border border-forest-200 text-forest-800 text-xs font-bold px-4 py-2 rounded-full mb-8 uppercase tracking-widest">
+                <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd"/></svg>
+                Built for Indian Home Buyers
+            </div>
+
+            <h1 id="hero-heading" class="text-5xl md:text-7xl font-bold text-forest-900 serif-heading leading-tight mb-8">
+                Your <span class="text-forest-600">HomeTruth</span><br>Verdict Awaits.
             </h1>
-            <p class="text-xl text-gray-600 mb-12 leading-relaxed">
-                The most sophisticated financial intelligence platform for Indian home buyers. 
-                Go beyond EMIs—evaluate affordability, liquidity, and long-term stability in minutes.
+            <p class="text-xl text-gray-600 mb-4 leading-relaxed max-w-2xl mx-auto">
+                Go beyond EMIs. GharSoch simulates your full financial journey — true total cost,
+                month-by-month cash flow, liquidity stress tests — and gives you a clear verdict.
             </p>
+            <p class="text-sm text-gray-400 mb-12">
+                Covers GST · Stamp Duty · Registration · Pre-EMI · Interiors · Emergency Buffer
+            </p>
+
             <div class="flex flex-col sm:flex-row gap-4 justify-center">
-                <a href="/evaluate" class="btn-primary text-lg px-12 py-5">
+                <a href="/evaluate" class="btn-primary text-lg px-12 py-5" aria-label="Start your home buying evaluation">
                     Start Your Evaluation
-                    <svg class="ml-2 w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"></path></svg>
+                    <svg class="ml-2 w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"></path></svg>
                 </a>
                 <a href="#how-it-works" class="btn-secondary text-lg px-12 py-5">
                     How it Works
                 </a>
             </div>
+
+            <!-- Social proof strip -->
+            <div class="mt-16 flex flex-wrap justify-center gap-8 text-center">
+                <div>
+                    <p class="text-3xl font-black text-forest-900 serif-heading">6-Step</p>
+                    <p class="text-xs text-gray-500 mt-1 uppercase tracking-widest">Guided Wizard</p>
+                </div>
+                <div class="w-px bg-earth-200 hidden sm:block"></div>
+                <div>
+                    <p class="text-3xl font-black text-forest-900 serif-heading">5-Layer</p>
+                    <p class="text-xs text-gray-500 mt-1 uppercase tracking-widest">Verdict Structure</p>
+                </div>
+                <div class="w-px bg-earth-200 hidden sm:block"></div>
+                <div>
+                    <p class="text-3xl font-black text-forest-900 serif-heading">9+</p>
+                    <p class="text-xs text-gray-500 mt-1 uppercase tracking-widest">Stress Scenarios</p>
+                </div>
+                <div class="w-px bg-earth-200 hidden sm:block"></div>
+                <div>
+                    <p class="text-3xl font-black text-forest-900 serif-heading">₹0</p>
+                    <p class="text-xs text-gray-500 mt-1 uppercase tracking-widest">Free to Use</p>
+                </div>
+            </div>
         </div>
     </div>
-    
-    <!-- Decorative background elements -->
-    <div class="absolute top-0 right-0 -translate-y-1/2 translate-x-1/4 w-96 h-96 bg-forest-100 rounded-full blur-3xl opacity-30"></div>
-    <div class="absolute bottom-0 left-0 translate-y-1/2 -translate-x-1/4 w-96 h-96 bg-earth-200 rounded-full blur-3xl opacity-50"></div>
+
+    <!-- Decorative background -->
+    <div class="absolute top-0 right-0 -translate-y-1/2 translate-x-1/4 w-96 h-96 bg-forest-100 rounded-full blur-3xl opacity-30" aria-hidden="true"></div>
+    <div class="absolute bottom-0 left-0 translate-y-1/2 -translate-x-1/4 w-96 h-96 bg-earth-200 rounded-full blur-3xl opacity-50" aria-hidden="true"></div>
 </section>
 
-<section id="how-it-works" class="py-24 bg-white">
+<!-- ═══════════════════════════════════════════════════════════════════════
+     TRUE COST EXPLAINER (Indian number formatting demo)
+════════════════════════════════════════════════════════════════════════ -->
+<section class="py-16 bg-white border-y border-earth-200" aria-labelledby="cost-heading">
+    <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="text-center mb-10">
+            <h2 id="cost-heading" class="text-2xl font-bold text-forest-900 serif-heading">
+                A ₹1.3 Cr property costs more than ₹1.3 Cr
+            </h2>
+            <p class="text-gray-500 mt-2 text-sm">Here's what most buyers miss — and what GharSoch calculates for you.</p>
+        </div>
+        <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-4 text-center">
+            <div class="card p-5">
+                <p class="text-xs font-bold text-earth-800 uppercase tracking-widest mb-2">Base Price</p>
+                <p class="text-xl font-black text-forest-900">₹1.3 Cr</p>
+                <p class="text-[10px] text-gray-400 mt-1">₹1,30,00,000</p>
+            </div>
+            <div class="card p-5">
+                <p class="text-xs font-bold text-earth-800 uppercase tracking-widest mb-2">GST (5%)</p>
+                <p class="text-xl font-black text-forest-900">₹6.5 L</p>
+                <p class="text-[10px] text-gray-400 mt-1">Under construction</p>
+            </div>
+            <div class="card p-5">
+                <p class="text-xs font-bold text-earth-800 uppercase tracking-widest mb-2">Stamp Duty</p>
+                <p class="text-xl font-black text-forest-900">₹7.8 L</p>
+                <p class="text-[10px] text-gray-400 mt-1">@ 6% of price</p>
+            </div>
+            <div class="card p-5">
+                <p class="text-xs font-bold text-earth-800 uppercase tracking-widest mb-2">Registration</p>
+                <p class="text-xl font-black text-forest-900">₹40 K</p>
+                <p class="text-[10px] text-gray-400 mt-1">Fixed fee</p>
+            </div>
+            <div class="card p-5">
+                <p class="text-xs font-bold text-earth-800 uppercase tracking-widest mb-2">Interiors</p>
+                <p class="text-xl font-black text-forest-900">₹8.45 L</p>
+                <p class="text-[10px] text-gray-400 mt-1">Moderate (~6.5%)</p>
+            </div>
+            <div class="card p-5 bg-forest-50 border-forest-200">
+                <p class="text-xs font-bold text-forest-800 uppercase tracking-widest mb-2">True Total</p>
+                <p class="text-xl font-black text-forest-900">≈₹1.53 Cr</p>
+                <p class="text-[10px] text-forest-700 mt-1 font-semibold">+18% over base</p>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- ═══════════════════════════════════════════════════════════════════════
+     HOW IT WORKS
+════════════════════════════════════════════════════════════════════════ -->
+<section id="how-it-works" class="py-24 bg-white" aria-labelledby="how-heading">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div class="text-center mb-16">
-            <h2 class="text-3xl font-bold text-forest-900 serif-heading">Intelligent Decision Making</h2>
+            <h2 id="how-heading" class="text-3xl font-bold text-forest-900 serif-heading">Intelligent Decision Making</h2>
             <div class="mt-2 w-24 h-1 bg-forest-600 mx-auto rounded-full"></div>
+            <p class="mt-4 text-gray-500 max-w-xl mx-auto">Three layers of analysis that no EMI calculator gives you.</p>
         </div>
-        
+
         <div class="grid grid-cols-1 md:grid-cols-3 gap-12">
-            <div class="card p-10 hover:border-forest-500 transition-colors group">
-                <div class="w-14 h-14 bg-forest-50 rounded-2xl flex items-center justify-center mb-6 group-hover:bg-forest-100 transition-colors">
+            <article class="card p-10 hover:border-forest-500 transition-colors group">
+                <div class="w-14 h-14 bg-forest-50 rounded-2xl flex items-center justify-center mb-6 group-hover:bg-forest-100 transition-colors" aria-hidden="true">
                     <svg class="w-7 h-7 text-forest-700" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z"></path></svg>
                 </div>
-                <h3 class="text-xl font-bold text-forest-900 mb-4 serif-heading">Holistic Costing</h3>
-                <p class="text-gray-600 leading-relaxed">We calculate the true cost of ownership, including GST, stamp duty, registration, and builder-linked payment tranches.</p>
-            </div>
-            
-            <div class="card p-10 hover:border-forest-500 transition-colors group">
-                <div class="w-14 h-14 bg-blue-50 rounded-2xl flex items-center justify-center mb-6 group-hover:bg-blue-100 transition-colors">
+                <h3 class="text-xl font-bold text-forest-900 mb-4 serif-heading">True Total Cost</h3>
+                <p class="text-gray-600 leading-relaxed">We calculate the real all-in cost — base price, GST, stamp duty, registration, other charges, and interiors. No surprises at possession.</p>
+                <p class="mt-4 text-sm font-semibold text-forest-700">Typical gap: 15–20% above base price</p>
+            </article>
+
+            <article class="card p-10 hover:border-forest-500 transition-colors group">
+                <div class="w-14 h-14 bg-blue-50 rounded-2xl flex items-center justify-center mb-6 group-hover:bg-blue-100 transition-colors" aria-hidden="true">
                     <svg class="w-7 h-7 text-blue-700" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"></path></svg>
                 </div>
-                <h3 class="text-xl font-bold text-forest-900 mb-4 serif-heading">Liquidity Analysis</h3>
-                <p class="text-gray-600 leading-relaxed">Our engine simulates your cash flow during the entire payment journey to ensure you never face a liquidity crisis.</p>
-            </div>
-            
-            <div class="card p-10 hover:border-forest-500 transition-colors group">
-                <div class="w-14 h-14 bg-purple-50 rounded-2xl flex items-center justify-center mb-6 group-hover:bg-purple-100 transition-colors">
+                <h3 class="text-xl font-bold text-forest-900 mb-4 serif-heading">Month-by-Month Simulation</h3>
+                <p class="text-gray-600 leading-relaxed">Our engine simulates every month — pre-EMI during construction, rent overlap at possession, full EMI, and emergency buffer — to find your worst phase.</p>
+                <p class="mt-4 text-sm font-semibold text-blue-700">Identifies the exact month you're most stretched</p>
+            </article>
+
+            <article class="card p-10 hover:border-forest-500 transition-colors group">
+                <div class="w-14 h-14 bg-purple-50 rounded-2xl flex items-center justify-center mb-6 group-hover:bg-purple-100 transition-colors" aria-hidden="true">
                     <svg class="w-7 h-7 text-purple-700" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.040L3 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622l-1.618-3.016z"></path></svg>
                 </div>
-                <h3 class="text-xl font-bold text-forest-900 mb-4 serif-heading">The Verdict</h3>
-                <p class="text-gray-600 leading-relaxed">Receive a definitive BUY, CAUTION, or DO NOT BUY verdict backed by detailed reasoning and actionable financial insights.</p>
+                <h3 class="text-xl font-bold text-forest-900 mb-4 serif-heading">The HomeTruth Verdict</h3>
+                <p class="text-gray-600 leading-relaxed">Receive a definitive <strong>Good to Go</strong>, <strong>Think Carefully</strong>, or <strong>Reconsider</strong> verdict — backed by ranked recommendations and stress scenario analysis.</p>
+                <p class="mt-4 text-sm font-semibold text-purple-700">9+ stress scenarios including compound dual-shock</p>
+            </article>
+        </div>
+    </div>
+</section>
+
+<!-- ═══════════════════════════════════════════════════════════════════════
+     VERDICT EXPLAINER
+════════════════════════════════════════════════════════════════════════ -->
+<section class="py-24 bg-earth-50" aria-labelledby="verdict-heading">
+    <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="text-center mb-16">
+            <h2 id="verdict-heading" class="text-3xl font-bold text-forest-900 serif-heading">Three Verdicts. One Clear Answer.</h2>
+            <p class="mt-4 text-gray-500 max-w-xl mx-auto">Based on your worst phase — never on averages.</p>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <div class="card p-8 border-l-4 border-forest-600 bg-forest-50">
+                <div class="text-3xl mb-3" aria-hidden="true">✅</div>
+                <h3 class="text-lg font-bold text-forest-900 serif-heading mb-2">Good to Go</h3>
+                <p class="text-sm text-gray-600 leading-relaxed">Your cash flow is comfortable across the full timeline. Proceed — but protect the decision with the recommendations provided.</p>
+            </div>
+            <div class="card p-8 border-l-4 border-amber-500 bg-amber-50">
+                <div class="text-3xl mb-3" aria-hidden="true">⚠️</div>
+                <h3 class="text-lg font-bold text-amber-900 serif-heading mb-2">Think Carefully</h3>
+                <p class="text-sm text-gray-700 leading-relaxed">The plan is not impossible, but becomes fragile during the stress period. Proceed only after confirming the listed conditions.</p>
+            </div>
+            <div class="card p-8 border-l-4 border-red-500 bg-red-50">
+                <div class="text-3xl mb-3" aria-hidden="true">❌</div>
+                <h3 class="text-lg font-bold text-red-900 serif-heading mb-2">Reconsider</h3>
+                <p class="text-sm text-gray-700 leading-relaxed">Do not proceed in current form. The changes listed are required to make this purchase financially viable.</p>
             </div>
         </div>
+    </div>
+</section>
+
+<!-- ═══════════════════════════════════════════════════════════════════════
+     FAQ (mirrors JSON-LD above for on-page SEO)
+════════════════════════════════════════════════════════════════════════ -->
+<section class="py-24 bg-white" aria-labelledby="faq-heading">
+    <div class="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="text-center mb-12">
+            <h2 id="faq-heading" class="text-3xl font-bold text-forest-900 serif-heading">Frequently Asked Questions</h2>
+        </div>
+        <dl class="space-y-6">
+            <div class="card p-6">
+                <dt class="font-bold text-forest-900 mb-2">How is GharSoch different from a regular EMI calculator?</dt>
+                <dd class="text-sm text-gray-600 leading-relaxed">A regular EMI calculator only tells you your monthly instalment. GharSoch simulates your entire financial journey — month by month — including pre-EMI during construction, rent overlap, stamp duty, GST, interiors, and emergency buffer. It gives you a HomeTruth verdict: Good to Go, Think Carefully, or Reconsider.</dd>
+            </div>
+            <div class="card p-6">
+                <dt class="font-bold text-forest-900 mb-2">What is the true cost of buying a home in India?</dt>
+                <dd class="text-sm text-gray-600 leading-relaxed">The true cost includes the base property price plus GST (5% for under-construction), stamp duty (typically 5–7%), registration fee, other charges (parking, club, maintenance corpus), and interiors. For a ₹1.3 Cr property, the true all-in cost is typically ₹1.5–1.6 Cr — 15–20% above the advertised price.</dd>
+            </div>
+            <div class="card p-6">
+                <dt class="font-bold text-forest-900 mb-2">What is pre-EMI and how does it affect affordability?</dt>
+                <dd class="text-sm text-gray-600 leading-relaxed">Pre-EMI is the interest paid on the disbursed loan amount during construction, before full EMI begins at possession. For a ₹1 Cr loan at 8.5%, pre-EMI can be ₹7,000–₹70,000/month depending on how much has been disbursed. GharSoch models this month by month so you see the real cash flow impact.</dd>
+            </div>
+            <div class="card p-6">
+                <dt class="font-bold text-forest-900 mb-2">Can I save and share my analysis?</dt>
+                <dd class="text-sm text-gray-600 leading-relaxed">Yes. After running an evaluation, click Save &amp; Share to get an encrypted shareable link valid for 90 days. No personal data is stored on our servers — only your financial inputs, encrypted with AES-256.</dd>
+            </div>
+        </dl>
+    </div>
+</section>
+
+<!-- ═══════════════════════════════════════════════════════════════════════
+     CTA
+════════════════════════════════════════════════════════════════════════ -->
+<section class="py-24 bg-forest-900" aria-labelledby="cta-heading">
+    <div class="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
+        <h2 id="cta-heading" class="text-4xl font-bold text-white serif-heading mb-6">
+            Ready for your HomeTruth?
+        </h2>
+        <p class="text-forest-100 text-lg mb-10 leading-relaxed">
+            Takes 5 minutes. No sign-up required. Free for the core verdict.
+        </p>
+        <a href="/evaluate" class="inline-flex items-center gap-3 bg-white text-forest-900 font-bold text-lg px-12 py-5 rounded-xl hover:bg-earth-50 transition-colors" aria-label="Start your free home buying evaluation">
+            Start Free Evaluation
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"></path></svg>
+        </a>
     </div>
 </section>
 {% endblock %}

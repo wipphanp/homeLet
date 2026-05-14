@@ -1,12 +1,325 @@
-{% extends "base.html" %}
+﻿{% extends "base.html" %}
 
 {% block content %}
+
+<!-- ═══════════════════════════════════════════════════════════════════════════
+     COMPARE MODE OVERLAY
+     Full-screen panel that slides in when user clicks "Compare Properties".
+     Two mini-forms side by side, each capturing the key differentiating fields.
+     Shared fields (income, savings, loan rate) are entered once and applied to both.
+════════════════════════════════════════════════════════════════════════════ -->
+<div id="compare-overlay" class="fixed inset-0 z-50 hidden bg-gray-50 overflow-y-auto">
+    <!-- Header -->
+    <div class="sticky top-0 z-10 bg-white border-b border-earth-200 px-4 py-4 shadow-sm">
+        <div class="max-w-7xl mx-auto flex items-center justify-between gap-4">
+            <div class="flex items-center gap-3">
+                <button onclick="closeCompare()" class="text-gray-400 hover:text-gray-700 transition-colors" aria-label="Close compare">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+                <div>
+                    <h1 class="text-lg font-bold text-forest-900 serif-heading">Compare Two Properties</h1>
+                    <p class="text-xs text-gray-500">Side-by-side HomeTruth analysis — the cheaper property isn't always safer</p>
+                </div>
+            </div>
+            <button onclick="runComparison()" id="compare-run-btn"
+                    class="btn-primary px-6 py-3 text-sm">
+                <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
+                Run Comparison
+            </button>
+        </div>
+    </div>
+
+    <div class="max-w-7xl mx-auto px-4 py-8 space-y-8">
+
+        <!-- ── Shared financial context (entered once) ──────────────────── -->
+        <div class="card p-6">
+            <h2 class="text-xs font-bold text-earth-800 uppercase tracking-widest mb-5">Your Financial Profile <span class="text-gray-400 font-normal normal-case">(applies to both properties)</span></h2>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
+                <div>
+                    <label class="input-label text-xs">Monthly Salary (₹)</label>
+                    <input type="number" id="cmp-salary" value="150000" class="input-field py-3 text-sm">
+                </div>
+                <div>
+                    <label class="input-label text-xs">Liquid Savings (₹)</label>
+                    <input type="number" id="cmp-savings" value="2500000" class="input-field py-3 text-sm">
+                </div>
+                <div>
+                    <label class="input-label text-xs">Interest Rate (%)</label>
+                    <input type="number" id="cmp-rate" value="8.5" step="0.1" class="input-field py-3 text-sm">
+                </div>
+                <div>
+                    <label class="input-label text-xs">Loan Tenure (Years)</label>
+                    <input type="number" id="cmp-tenure" value="15" class="input-field py-3 text-sm">
+                </div>
+                <div>
+                    <label class="input-label text-xs">Monthly Rent (₹)</label>
+                    <input type="number" id="cmp-rent" value="25000" class="input-field py-3 text-sm">
+                </div>
+                <div>
+                    <label class="input-label text-xs">Living Expenses (% income)</label>
+                    <input type="number" id="cmp-living" value="35" class="input-field py-3 text-sm">
+                </div>
+                <div>
+                    <label class="input-label text-xs">Stamp Duty Rate (%)</label>
+                    <input type="number" id="cmp-stamp" value="6" step="0.1" class="input-field py-3 text-sm">
+                </div>
+                <div>
+                    <label class="input-label text-xs">Interiors Budget</label>
+                    <select id="cmp-interiors" class="input-field py-3 text-sm">
+                        <option value="none">None</option>
+                        <option value="basic">Basic (~4%)</option>
+                        <option value="moderate" selected>Moderate (~6.5%)</option>
+                        <option value="premium">Premium (~10%)</option>
+                    </select>
+                </div>
+            </div>
+        </div>
+
+        <!-- ── Two property forms ──────────────────────────────────────── -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+
+            <!-- Property A -->
+            <div class="card p-6 border-2 border-blue-200">
+                <div class="flex items-center gap-3 mb-5">
+                    <div class="w-8 h-8 rounded-full bg-blue-600 text-white text-sm font-black flex items-center justify-center flex-shrink-0">A</div>
+                    <div class="flex-1">
+                        <input type="text" id="cmp-a-name" value="Property A" placeholder="Property name / label"
+                               class="w-full font-bold text-forest-900 text-base bg-transparent border-b border-earth-200 focus:outline-none focus:border-forest-600 py-1">
+                    </div>
+                </div>
+                <div class="space-y-4">
+                    <div class="grid grid-cols-2 gap-4">
+                        <div>
+                            <label class="input-label text-xs">Base Price (₹)</label>
+                            <input type="number" id="cmp-a-price" value="13000000" class="input-field py-3 text-sm">
+                        </div>
+                        <div>
+                            <label class="input-label text-xs">Property Type</label>
+                            <select id="cmp-a-type" class="input-field py-3 text-sm">
+                                <option value="under_construction">Under Construction</option>
+                                <option value="ready_to_move">Ready to Move</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="input-label text-xs">Loan Amount (₹)</label>
+                            <input type="number" id="cmp-a-loan" value="10000000" class="input-field py-3 text-sm">
+                        </div>
+                        <div>
+                            <label class="input-label text-xs">Possession (months)</label>
+                            <input type="number" id="cmp-a-months" value="24" class="input-field py-3 text-sm">
+                        </div>
+                        <div>
+                            <label class="input-label text-xs">Other Charges (₹)</label>
+                            <input type="number" id="cmp-a-other" value="200000" class="input-field py-3 text-sm">
+                        </div>
+                        <div>
+                            <label class="input-label text-xs">Registration Fee (₹)</label>
+                            <input type="number" id="cmp-a-reg" value="40000" class="input-field py-3 text-sm">
+                        </div>
+                    </div>
+                    <!-- Result placeholder A -->
+                    <div id="cmp-a-result" class="hidden mt-4 p-4 rounded-xl border border-blue-100 bg-blue-50">
+                        <!-- Populated after comparison -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- Property B -->
+            <div class="card p-6 border-2 border-purple-200">
+                <div class="flex items-center gap-3 mb-5">
+                    <div class="w-8 h-8 rounded-full bg-purple-600 text-white text-sm font-black flex items-center justify-center flex-shrink-0">B</div>
+                    <div class="flex-1">
+                        <input type="text" id="cmp-b-name" value="Property B" placeholder="Property name / label"
+                               class="w-full font-bold text-forest-900 text-base bg-transparent border-b border-earth-200 focus:outline-none focus:border-forest-600 py-1">
+                    </div>
+                </div>
+                <div class="space-y-4">
+                    <div class="grid grid-cols-2 gap-4">
+                        <div>
+                            <label class="input-label text-xs">Base Price (₹)</label>
+                            <input type="number" id="cmp-b-price" value="11500000" class="input-field py-3 text-sm">
+                        </div>
+                        <div>
+                            <label class="input-label text-xs">Property Type</label>
+                            <select id="cmp-b-type" class="input-field py-3 text-sm">
+                                <option value="under_construction">Under Construction</option>
+                                <option value="ready_to_move" selected>Ready to Move</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="input-label text-xs">Loan Amount (₹)</label>
+                            <input type="number" id="cmp-b-loan" value="9000000" class="input-field py-3 text-sm">
+                        </div>
+                        <div>
+                            <label class="input-label text-xs">Possession (months)</label>
+                            <input type="number" id="cmp-b-months" value="0" class="input-field py-3 text-sm">
+                        </div>
+                        <div>
+                            <label class="input-label text-xs">Other Charges (₹)</label>
+                            <input type="number" id="cmp-b-other" value="150000" class="input-field py-3 text-sm">
+                        </div>
+                        <div>
+                            <label class="input-label text-xs">Registration Fee (₹)</label>
+                            <input type="number" id="cmp-b-reg" value="40000" class="input-field py-3 text-sm">
+                        </div>
+                    </div>
+                    <!-- Result placeholder B -->
+                    <div id="cmp-b-result" class="hidden mt-4 p-4 rounded-xl border border-purple-100 bg-purple-50">
+                        <!-- Populated after comparison -->
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ── Comparison results table ────────────────────────────────── -->
+        <div id="compare-results" class="hidden space-y-6">
+
+            <!-- Safer property banner -->
+            <div id="compare-winner-banner" class="card p-6 text-center">
+                <!-- Populated by JS -->
+            </div>
+
+            <!-- Metric table -->
+            <div class="card overflow-hidden">
+                <div class="px-6 py-4 border-b border-earth-200 flex items-center justify-between">
+                    <h2 class="text-xs font-bold text-earth-800 uppercase tracking-widest">Side-by-Side Comparison</h2>
+                    <div class="flex items-center gap-4 text-xs font-bold">
+                        <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-blue-500 inline-block"></span> <span id="cmp-a-label-header">Property A</span></span>
+                        <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-purple-500 inline-block"></span> <span id="cmp-b-label-header">Property B</span></span>
+                    </div>
+                </div>
+                <div id="compare-metric-table" class="divide-y divide-earth-100">
+                    <!-- Populated by JS -->
+                </div>
+            </div>
+
+            <!-- Key differences -->
+            <div class="card p-6">
+                <h2 class="text-xs font-bold text-earth-800 uppercase tracking-widest mb-4">Key Differences</h2>
+                <ul id="compare-diffs" class="space-y-3">
+                    <!-- Populated by JS -->
+                </ul>
+            </div>
+
+            <!-- Per-property verdict cards -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <div id="cmp-a-verdict-card" class="card p-6"><!-- Populated by JS --></div>
+                <div id="cmp-b-verdict-card" class="card p-6"><!-- Populated by JS --></div>
+            </div>
+
+            <!-- Action row -->
+            <div class="flex flex-wrap justify-center gap-4 pb-8">
+                <button onclick="closeCompare()" class="btn-secondary px-8 py-3 text-sm">← Back to Single Evaluation</button>
+                <button onclick="loadPropertyIntoForm('a')" class="btn-secondary px-8 py-3 text-sm">
+                    <span class="w-4 h-4 rounded-full bg-blue-500 inline-block mr-2 align-middle"></span>
+                    Evaluate Property A in Full
+                </button>
+                <button onclick="loadPropertyIntoForm('b')" class="btn-secondary px-8 py-3 text-sm">
+                    <span class="w-4 h-4 rounded-full bg-purple-500 inline-block mr-2 align-middle"></span>
+                    Evaluate Property B in Full
+                </button>
+            </div>
+        </div>
+
+    </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════════════════════
+     SHARE LINK MODAL
+════════════════════════════════════════════════════════════════════════════ -->
+<div id="share-modal" class="fixed inset-0 z-50 hidden" role="dialog" aria-modal="true" aria-labelledby="share-modal-title">
+    <!-- Backdrop -->
+    <div class="absolute inset-0 bg-black bg-opacity-40" onclick="closeShareModal()"></div>
+    <!-- Panel -->
+    <div class="absolute inset-x-4 top-1/2 -translate-y-1/2 max-w-lg mx-auto bg-white rounded-2xl shadow-2xl p-8">
+        <div class="flex items-start justify-between mb-6">
+            <div>
+                <h2 id="share-modal-title" class="text-xl font-bold text-forest-900 serif-heading">Analysis Saved ✅</h2>
+                <p class="text-sm text-gray-500 mt-1">Share this link to resume your analysis on any device.</p>
+            </div>
+            <button onclick="closeShareModal()" class="text-gray-400 hover:text-gray-600 ml-4 flex-shrink-0" aria-label="Close">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+            </button>
+        </div>
+        <div class="flex gap-2">
+            <input id="share-link-input" type="text" readonly
+                   class="flex-1 input-field text-sm font-mono bg-earth-50 text-gray-700 truncate"
+                   aria-label="Shareable link">
+            <button onclick="copyShareLink()" id="copy-btn"
+                    class="btn-primary px-5 text-sm whitespace-nowrap flex-shrink-0">
+                Copy
+            </button>
+        </div>
+        <p id="copy-confirm" class="text-xs text-forest-700 font-semibold mt-3 hidden">✓ Copied to clipboard!</p>
+        <p class="text-xs text-gray-400 mt-4">Link expires in 90 days. No personal data is stored on our servers.</p>
+    </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════════════════════
+     MY SAVED ANALYSES SIDEBAR
+════════════════════════════════════════════════════════════════════════════ -->
+<div id="saves-sidebar" class="fixed inset-y-0 right-0 z-40 w-80 bg-white shadow-2xl border-l border-earth-200 transform translate-x-full transition-transform duration-300 ease-in-out flex flex-col"
+     role="complementary" aria-label="My Saved Analyses">
+    <!-- Header -->
+    <div class="flex items-center justify-between px-6 py-5 border-b border-earth-200 flex-shrink-0">
+        <h2 class="text-base font-bold text-forest-900 serif-heading">My Saved Analyses</h2>
+        <button onclick="closeSidebar()" class="text-gray-400 hover:text-gray-600" aria-label="Close sidebar">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+    </div>
+    <!-- List -->
+    <div id="saves-list" class="flex-1 overflow-y-auto px-4 py-4 space-y-3">
+        <!-- Populated by JS -->
+    </div>
+    <!-- Footer -->
+    <div class="px-6 py-4 border-t border-earth-200 flex-shrink-0">
+        <p class="text-xs text-gray-400">Saves are stored locally in your browser. Up to 10 analyses kept.</p>
+    </div>
+</div>
+<!-- Sidebar backdrop -->
+<div id="sidebar-backdrop" class="fixed inset-0 z-30 bg-black bg-opacity-20 hidden" onclick="closeSidebar()"></div>
+
+<!-- ═══════════════════════════════════════════════════════════════════════════
+     RESUME BANNER (shown when page loaded via ?data= link)
+════════════════════════════════════════════════════════════════════════════ -->
+<div id="resume-banner" class="hidden bg-forest-50 border-b border-forest-200 px-4 py-3">
+    <div class="max-w-5xl mx-auto flex items-center justify-between gap-4">
+        <div class="flex items-center gap-3">
+            <svg class="w-5 h-5 text-forest-700 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+            <span class="text-sm font-semibold text-forest-800">Resuming a saved analysis — re-running with stored inputs…</span>
+        </div>
+        <button onclick="document.getElementById('resume-banner').classList.add('hidden')" class="text-forest-600 hover:text-forest-900 text-xs font-bold">Dismiss</button>
+    </div>
+</div>
+
 <div class="max-w-5xl mx-auto py-12 px-4 sm:px-6 lg:px-8">
     <!-- Progress Indicator -->
     <div class="mb-12">
         <div class="flex items-center justify-between mb-4">
             <span class="text-xs font-bold text-forest-800 uppercase tracking-widest" id="step-label">Step 1 of 6</span>
-            <span class="text-lg font-bold text-forest-900 serif-heading" id="step-title">Property Basics</span>
+            <div class="flex items-center gap-3">
+                <span class="text-lg font-bold text-forest-900 serif-heading" id="step-title">Property Basics</span>
+                <!-- Save & Sidebar buttons -->
+                <button type="button" onclick="saveAnalysis()" id="save-btn"
+                        title="Save this analysis"
+                        class="hidden items-center gap-1.5 text-xs font-bold text-forest-700 border border-forest-200 bg-forest-50 hover:bg-forest-100 px-3 py-1.5 rounded-lg transition-colors">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4"/></svg>
+                    Save
+                </button>
+                <button type="button" onclick="openSidebar()" id="my-saves-btn"
+                        title="My saved analyses"
+                        class="flex items-center gap-1.5 text-xs font-bold text-gray-500 border border-earth-200 bg-white hover:bg-earth-50 px-3 py-1.5 rounded-lg transition-colors">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8l1 12a2 2 0 002 2h8a2 2 0 002-2L19 8"/></svg>
+                    My Saves
+                    <span id="saves-count-badge" class="hidden bg-forest-700 text-white text-[10px] font-bold rounded-full w-4 h-4 flex items-center justify-center"></span>
+                </button>
+                <button type="button" onclick="openCompare()"
+                        title="Compare two properties side by side"
+                        class="flex items-center gap-1.5 text-xs font-bold text-purple-700 border border-purple-200 bg-purple-50 hover:bg-purple-100 px-3 py-1.5 rounded-lg transition-colors">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
+                    Compare
+                </button>
+            </div>
         </div>
         <div class="flex gap-2">
             <div class="step-pill active" id="pill-1"></div>
@@ -136,16 +449,18 @@
                         <input type="number" name="user_age" value="30" class="input-field">
                     </div>
 
-                    <div>
-                        <label class="input-label">Existing Monthly EMIs (₹)</label>
-                        <input type="number" name="existing_emis" value="0" class="input-field">
-                        <p class="text-xs text-gray-500 mt-2">Car, personal, education loans — total.</p>
-                    </div>
-
-                    <div>
-                        <label class="input-label">Existing EMI Closes at Month #</label>
-                        <input type="number" name="existing_emi_end_month" value="999" class="input-field">
-                        <p class="text-xs text-gray-500 mt-2">Simulation month when existing EMI ends. 999 = never closes.</p>
+                    <!-- ── Multiple Existing EMIs ─────────────────────────────── -->
+                    <div class="md:col-span-2">
+                        <div class="flex items-center justify-between mb-3">
+                            <label class="input-label mb-0">Existing Loan EMIs</label>
+                            <button type="button" onclick="addEmiRow()"
+                                    class="text-xs font-bold text-forest-700 border border-forest-200 bg-forest-50 hover:bg-forest-100 px-3 py-1.5 rounded-lg transition-colors flex items-center gap-1.5">
+                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+                                Add EMI
+                            </button>
+                        </div>
+                        <div id="emi-list" class="space-y-3"></div>
+                        <p class="text-xs text-gray-500 mt-2">Add each existing loan separately — car, personal, education, etc. Each can have its own end date.</p>
                     </div>
 
                     <div>
@@ -209,6 +524,20 @@
                             <option value="20">20%</option>
                             <option value="30" selected>30%</option>
                         </select>
+                    </div>
+
+                    <!-- ── Multiple Bonus / ESOP Events ───────────────────────── -->
+                    <div class="md:col-span-2">
+                        <div class="flex items-center justify-between mb-3">
+                            <label class="input-label mb-0">Expected Bonus / ESOP / Lump-sum Inflows</label>
+                            <button type="button" onclick="addBonusRow()"
+                                    class="text-xs font-bold text-blue-700 border border-blue-200 bg-blue-50 hover:bg-blue-100 px-3 py-1.5 rounded-lg transition-colors flex items-center gap-1.5">
+                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+                                Add Inflow
+                            </button>
+                        </div>
+                        <div id="bonus-list" class="space-y-3"></div>
+                        <p class="text-xs text-gray-500 mt-2">Add each expected lump-sum separately. Reliability affects how much weight the engine gives each inflow.</p>
                     </div>
 
                 </div>
@@ -825,8 +1154,16 @@
             financial_context: {
                 monthly_salary: parseFloat(fd.get('monthly_salary')),
                 other_monthly_income: parseFloat(fd.get('other_monthly_income') || '0'),
-                existing_emis: parseFloat(fd.get('existing_emis') || '0'),
-                existing_emi_end_month: parseInt(fd.get('existing_emi_end_month') || '999'),
+                // Multi-EMI list (preferred) — falls back to legacy if empty
+                existing_emi_list: emiRows.length > 0 ? emiRows.map(r => ({
+                    emi_amount:             r.amount,
+                    remaining_months:       r.remaining_months,
+                    loan_type:              r.loan_type,
+                    will_close_early:       r.will_close_early,
+                    expected_closure_month: r.expected_closure_month,
+                })) : [],
+                existing_emis: emiRows.length === 0 ? 0 : 0,
+                existing_emi_end_month: 999,
                 current_monthly_rent: parseFloat(fd.get('current_monthly_rent') || '0'),
                 liquid_savings: parseFloat(fd.get('liquid_savings')),
                 monthly_living_expenses_percent: parseFloat(fd.get('monthly_living_expenses_percent') || '35'),
@@ -839,7 +1176,14 @@
                 income_stability: fd.get('income_stability') || 'stable',
                 salary_growth_percent: parseFloat(fd.get('salary_growth_percent') || '0'),
                 tax_regime: fd.get('tax_regime') || 'old',
-                tax_slab_percent: parseFloat(fd.get('tax_slab_percent') || '30')
+                tax_slab_percent: parseFloat(fd.get('tax_slab_percent') || '30'),
+                // Multi-bonus list (preferred)
+                bonus_events: bonusRows.length > 0 ? bonusRows.map(r => ({
+                    amount:         r.amount,
+                    expected_month: r.expected_month,
+                    source:         r.source,
+                    reliability:    r.reliability,
+                })) : [],
             },
             loan_details: {
                 take_loan: fd.get('take_loan') === 'true',
@@ -873,6 +1217,32 @@
         };
         lastPayload = payload;
 
+        // Debug: log payload to console so values can be verified
+        console.log('[GharSoch] Submitting evaluation with payload:', JSON.stringify({
+            base_price: payload.property_details.base_price,
+            monthly_salary: payload.financial_context.monthly_salary,
+            liquid_savings: payload.financial_context.liquid_savings,
+            loan_amount: payload.loan_details.loan_amount,
+            interest_rate: payload.loan_details.interest_rate,
+            possession_in_months: payload.timeline_details.possession_in_months,
+        }));
+
+        // Show loading state in verdict area
+        document.getElementById('step-5').classList.add('hidden');
+        document.getElementById('pill-5').classList.remove('active');
+        currentStep = 6;
+        document.getElementById('step-6').classList.remove('hidden');
+        document.getElementById('pill-6').classList.add('active');
+        updateWizardUI();
+        nextBtn.classList.add('hidden');
+        submitBtn.classList.add('hidden');
+        document.getElementById('verdict-content').innerHTML = `
+            <div class="card p-12 text-center">
+                <div class="animate-spin w-10 h-10 border-4 border-forest-200 border-t-forest-700 rounded-full mx-auto mb-4"></div>
+                <p class="text-forest-800 font-semibold text-lg">Analysing your inputs…</p>
+                <p class="text-gray-400 text-sm mt-2">Running month-by-month simulation and stress scenarios</p>
+            </div>`;
+
         try {
             const response = await fetch('/api/v1/evaluate/', {
                 method: 'POST',
@@ -881,41 +1251,256 @@
             });
             const result = await response.json();
             if (!response.ok) {
-                alert(result.detail || 'Failed to evaluate. Please check your inputs.');
+                document.getElementById('verdict-content').innerHTML = `
+                    <div class="card p-8 text-center">
+                        <p class="text-red-700 font-bold text-lg mb-2">Evaluation Failed</p>
+                        <p class="text-red-600 text-sm">${result.detail?.message || result.detail || 'Please check your inputs and try again.'}</p>
+                        <button onclick="location.reload()" class="btn-secondary mt-6 px-8 py-3 text-sm">← Start Over</button>
+                    </div>`;
+                currentStep = 5;
+                submitBtn.classList.remove('hidden');
+                nextBtn.classList.add('hidden');
                 return;
             }
             displayVerdict(result);
         } catch (error) {
-            console.error('Error:', error);
-            alert('Failed to evaluate. Please check your inputs.');
+            console.error('[GharSoch] Evaluation error:', error);
+            document.getElementById('verdict-content').innerHTML = `
+                <div class="card p-8 text-center">
+                    <p class="text-red-700 font-bold text-lg mb-2">Network Error</p>
+                    <p class="text-red-600 text-sm">Could not reach the server. Please check your connection and try again.</p>
+                    <button onclick="location.reload()" class="btn-secondary mt-6 px-8 py-3 text-sm">← Start Over</button>
+                </div>`;
         }
     });
 
-    // ─── Save / Resume helpers ────────────────────────────────────────────────
-    function saveAnalysis() {
-        if (!lastPayload) return;
-        fetch('/api/v1/evaluate/save', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(lastPayload)
-        })
-        .then(r => r.json())
-        .then(data => {
-            // Store in localStorage
-            const saved = JSON.parse(localStorage.getItem('hometruth_saves') || '[]');
-            saved.unshift({ id: data.analysis_id, token: data.encrypted_token, date: new Date().toLocaleDateString('en-IN'), expires: data.expires_at });
-            localStorage.setItem('hometruth_saves', JSON.stringify(saved.slice(0, 10)));
-            // Show share link
-            const shareUrl = `${location.origin}/api/v1/evaluate/resume${data.share_url_param}`;
-            prompt('✅ Analysis saved! Copy this shareable link:', shareUrl);
-        })
-        .catch(() => alert('Failed to save analysis. Please try again.'));
+    // ─── Save / Resume / Sidebar / Share Modal ───────────────────────────────
+
+    /** Open the share modal with a pre-filled URL */
+    function openShareModal(url) {
+        document.getElementById('share-link-input').value = url;
+        document.getElementById('copy-confirm').classList.add('hidden');
+        document.getElementById('share-modal').classList.remove('hidden');
+        document.getElementById('share-link-input').select();
+    }
+
+    function closeShareModal() {
+        document.getElementById('share-modal').classList.add('hidden');
+    }
+
+    function copyShareLink() {
+        const input = document.getElementById('share-link-input');
+        navigator.clipboard.writeText(input.value).then(() => {
+            const btn = document.getElementById('copy-btn');
+            const confirm = document.getElementById('copy-confirm');
+            btn.textContent = 'Copied!';
+            confirm.classList.remove('hidden');
+            setTimeout(() => { btn.textContent = 'Copy'; confirm.classList.add('hidden'); }, 2500);
+        }).catch(() => {
+            input.select();
+            document.execCommand('copy');
+        });
+    }
+
+    /** Sidebar open/close */
+    function openSidebar() {
+        renderSavesList();
+        document.getElementById('saves-sidebar').classList.remove('translate-x-full');
+        document.getElementById('sidebar-backdrop').classList.remove('hidden');
+    }
+
+    function closeSidebar() {
+        document.getElementById('saves-sidebar').classList.add('translate-x-full');
+        document.getElementById('sidebar-backdrop').classList.add('hidden');
+    }
+
+    /** Render the saves list from localStorage */
+    function renderSavesList() {
+        const list = document.getElementById('saves-list');
+        const saves = JSON.parse(localStorage.getItem('hometruth_saves') || '[]');
+        if (saves.length === 0) {
+            list.innerHTML = `
+                <div class="text-center py-12">
+                    <svg class="w-10 h-10 text-earth-300 mx-auto mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8l1 12a2 2 0 002 2h8a2 2 0 002-2L19 8"/></svg>
+                    <p class="text-sm text-gray-400 font-medium">No saved analyses yet.</p>
+                    <p class="text-xs text-gray-400 mt-1">Run an evaluation and click Save.</p>
+                </div>`;
+            return;
+        }
+        list.innerHTML = saves.map((s, i) => {
+            const expiry = s.expires ? new Date(s.expires).toLocaleDateString('en-IN') : '—';
+            const shareUrl = `${location.origin}/evaluate?data=${encodeURIComponent(s.token)}`;
+            return `
+            <div class="card p-4 space-y-3">
+                <div class="flex items-start justify-between gap-2">
+                    <div>
+                        <p class="text-xs font-bold text-forest-900">Analysis ${saves.length - i}</p>
+                        <p class="text-[11px] text-gray-400 mt-0.5">Saved ${s.date} · Expires ${expiry}</p>
+                    </div>
+                    <button onclick="deleteSave('${s.id}')" title="Delete"
+                            class="text-gray-300 hover:text-red-500 flex-shrink-0 transition-colors" aria-label="Delete save">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                    </button>
+                </div>
+                <div class="flex gap-2">
+                    <button onclick="resumeSave('${s.token}')"
+                            class="flex-1 text-xs font-bold text-forest-700 border border-forest-200 bg-forest-50 hover:bg-forest-100 py-2 rounded-lg transition-colors">
+                        Resume
+                    </button>
+                    <button onclick="openShareModal('${shareUrl}')"
+                            class="flex-1 text-xs font-bold text-gray-600 border border-earth-200 bg-white hover:bg-earth-50 py-2 rounded-lg transition-colors">
+                        Share Link
+                    </button>
+                </div>
+            </div>`;
+        }).join('');
+    }
+
+    /** Update the badge count on the "My Saves" button */
+    function updateSavesBadge() {
+        const saves = JSON.parse(localStorage.getItem('hometruth_saves') || '[]');
+        const badge = document.getElementById('saves-count-badge');
+        if (saves.length > 0) {
+            badge.textContent = saves.length;
+            badge.classList.remove('hidden');
+        } else {
+            badge.classList.add('hidden');
+        }
+    }
+
+    /** Delete a save by analysis_id */
+    function deleteSave(id) {
+        let saves = JSON.parse(localStorage.getItem('hometruth_saves') || '[]');
+        saves = saves.filter(s => s.id !== id);
+        localStorage.setItem('hometruth_saves', JSON.stringify(saves));
+        updateSavesBadge();
+        renderSavesList();
+    }
+
+    /** Resume a save: call the API with the encrypted token */
+    async function resumeSave(token) {
+        closeSidebar();
+        const container = document.getElementById('verdict-content');
+        // Jump to step 6 (verdict)
+        document.getElementById(`step-${currentStep}`).classList.add('hidden');
+        document.getElementById(`pill-${currentStep}`).classList.remove('active');
+        currentStep = 6;
+        document.getElementById('step-6').classList.remove('hidden');
+        document.getElementById('pill-6').classList.add('active');
+        updateWizardUI();
+        nextBtn.classList.add('hidden');
+        submitBtn.classList.add('hidden');
+
+        container.innerHTML = `
+            <div class="card p-12 text-center">
+                <div class="animate-spin w-10 h-10 border-4 border-forest-200 border-t-forest-700 rounded-full mx-auto mb-4"></div>
+                <p class="text-forest-800 font-semibold">Resuming your analysis…</p>
+            </div>`;
+
+        try {
+            const resp = await fetch(`/api/v1/evaluate/resume?data=${encodeURIComponent(token)}`);
+            const result = await resp.json();
+            if (!resp.ok) {
+                container.innerHTML = `<div class="card p-8 text-center text-red-700 font-semibold">${result.detail || 'Failed to resume. The link may have expired.'}</div>`;
+                return;
+            }
+            displayVerdict(result);
+        } catch {
+            container.innerHTML = `<div class="card p-8 text-center text-red-700 font-semibold">Network error. Please try again.</div>`;
+        }
+    }
+
+    /** Save current analysis to localStorage + backend, then show share modal */
+    async function saveAnalysis() {
+        if (!lastPayload) {
+            alert('Run an evaluation first before saving.');
+            return;
+        }
+        const saveBtn = document.getElementById('save-btn');
+        const verdictSaveBtn = document.getElementById('verdict-save-btn');
+        [saveBtn, verdictSaveBtn].forEach(b => { if (b) { b.disabled = true; b.textContent = 'Saving…'; } });
+
+        try {
+            const resp = await fetch('/api/v1/evaluate/save', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(lastPayload)
+            });
+            if (!resp.ok) throw new Error('Server error');
+            const data = await resp.json();
+
+            // Persist to localStorage
+            const saves = JSON.parse(localStorage.getItem('hometruth_saves') || '[]');
+            saves.unshift({
+                id:      data.analysis_id,
+                token:   data.encrypted_token,
+                date:    new Date().toLocaleDateString('en-IN'),
+                expires: data.expires_at
+            });
+            localStorage.setItem('hometruth_saves', JSON.stringify(saves.slice(0, 10)));
+            updateSavesBadge();
+
+            // Show share modal
+            const shareUrl = `${location.origin}/evaluate?data=${encodeURIComponent(data.encrypted_token)}`;
+            openShareModal(shareUrl);
+        } catch {
+            alert('Failed to save analysis. Please try again.');
+        } finally {
+            [saveBtn, verdictSaveBtn].forEach(b => {
+                if (b) { b.disabled = false; b.innerHTML = b.id === 'save-btn'
+                    ? `<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4"/></svg> Save`
+                    : `<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4"/></svg> Save & Share`; }
+            });
+        }
+    }
+
+    /** Auto-resume if page was opened with ?data= in the URL */
+    async function checkAutoResume() {
+        const params = new URLSearchParams(location.search);
+        const token = params.get('data');
+        if (!token) return;
+
+        document.getElementById('resume-banner').classList.remove('hidden');
+
+        // Jump straight to verdict step
+        document.getElementById(`step-${currentStep}`).classList.add('hidden');
+        document.getElementById(`pill-${currentStep}`).classList.remove('active');
+        currentStep = 6;
+        document.getElementById('step-6').classList.remove('hidden');
+        document.getElementById('pill-6').classList.add('active');
+        updateWizardUI();
+        nextBtn.classList.add('hidden');
+        submitBtn.classList.add('hidden');
+
+        const container = document.getElementById('verdict-content');
+        container.innerHTML = `
+            <div class="card p-12 text-center">
+                <div class="animate-spin w-10 h-10 border-4 border-forest-200 border-t-forest-700 rounded-full mx-auto mb-4"></div>
+                <p class="text-forest-800 font-semibold">Loading your saved analysis…</p>
+            </div>`;
+
+        try {
+            const resp = await fetch(`/api/v1/evaluate/resume?data=${encodeURIComponent(token)}`);
+            const result = await resp.json();
+            if (!resp.ok) {
+                container.innerHTML = `<div class="card p-8 text-center text-red-700 font-semibold">${result.detail || 'This saved analysis has expired or is invalid.'}</div>`;
+                document.getElementById('resume-banner').classList.add('hidden');
+                return;
+            }
+            displayVerdict(result);
+        } catch {
+            container.innerHTML = `<div class="card p-8 text-center text-red-700 font-semibold">Network error while resuming. Please try again.</div>`;
+        }
     }
 
     function displayVerdict(result) {
         const container = document.getElementById('verdict-content');
         submitBtn.classList.add('hidden');
         lastResult = result;
+
+        // Show the top-bar Save button now that we have a result
+        const saveBtn = document.getElementById('save-btn');
+        if (saveBtn) { saveBtn.classList.remove('hidden'); saveBtn.classList.add('inline-flex'); }
 
         let verdictColor = 'text-forest-800';
         let verdictBg = 'bg-forest-50 border-forest-200';
@@ -934,6 +1519,9 @@
         const fmt = new Intl.NumberFormat('en-IN', {
             style: 'currency', currency: 'INR', maximumFractionDigits: 0
         });
+        // Indian lakh/crore short notation — uses fmtINR() from base.html
+        // Falls back to fmt if fmtINR is not available (shouldn't happen)
+        const fi = typeof fmtINR === 'function' ? fmtINR : (v => fmt.format(v));
 
         const ls           = result.loan_summary         || {};
         const l1           = result.layer1               || {};
@@ -968,7 +1556,43 @@
             ? 'bg-amber-100 text-amber-800'
             : 'bg-red-100 text-red-800';
 
+        // ── Layer nav scroll helper — must be global so onclick attrs can call it ──
+        window._scrollToLayer = function(id) {
+            const el = document.getElementById(id);
+            if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        };
+
         container.innerHTML = `
+
+            <!-- ══════════════════════════════════════════════════════════════
+                 STICKY LAYER NAVIGATION
+                 Lets users jump between layers without scrolling the whole page.
+            ══════════════════════════════════════════════════════════════ -->
+            <nav class="sticky top-20 z-20 bg-white border border-earth-200 rounded-2xl shadow-sm px-4 py-2 flex items-center gap-1 overflow-x-auto" aria-label="Result layers">
+                <button onclick="_scrollToLayer('layer-1')" class="flex-shrink-0 flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-lg hover:bg-forest-50 hover:text-forest-800 text-gray-500 transition-colors">
+                    <span class="w-4 h-4 rounded-full bg-forest-700 text-white text-[9px] font-black flex items-center justify-center">1</span> Verdict
+                </button>
+                <span class="text-earth-200 flex-shrink-0">|</span>
+                <button onclick="_scrollToLayer('layer-2')" class="flex-shrink-0 flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-lg hover:bg-forest-50 hover:text-forest-800 text-gray-500 transition-colors">
+                    <span class="w-4 h-4 rounded-full bg-forest-700 text-white text-[9px] font-black flex items-center justify-center">2</span> Peak Stress
+                </button>
+                <span class="text-earth-200 flex-shrink-0">|</span>
+                <button onclick="_scrollToLayer('layer-3')" class="flex-shrink-0 flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-lg hover:bg-forest-50 hover:text-forest-800 text-gray-500 transition-colors">
+                    <span class="w-4 h-4 rounded-full bg-forest-700 text-white text-[9px] font-black flex items-center justify-center">3</span> Journey
+                </button>
+                <span class="text-earth-200 flex-shrink-0">|</span>
+                <button onclick="_scrollToLayer('layer-4')" class="flex-shrink-0 flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-lg hover:bg-forest-50 hover:text-forest-800 text-gray-500 transition-colors">
+                    <span class="w-4 h-4 rounded-full bg-forest-700 text-white text-[9px] font-black flex items-center justify-center">4</span> Why
+                </button>
+                <span class="text-earth-200 flex-shrink-0">|</span>
+                <button onclick="_scrollToLayer('layer-5')" class="flex-shrink-0 flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-lg hover:bg-forest-50 hover:text-forest-800 text-gray-500 transition-colors">
+                    <span class="w-4 h-4 rounded-full bg-forest-700 text-white text-[9px] font-black flex items-center justify-center">5</span> What To Do
+                </button>
+                <span class="text-earth-200 flex-shrink-0">|</span>
+                <button onclick="_scrollToLayer('section-scenarios')" class="flex-shrink-0 text-xs font-bold px-3 py-1.5 rounded-lg hover:bg-purple-50 hover:text-purple-700 text-gray-500 transition-colors">🔬 Scenarios</button>
+                <span class="text-earth-200 flex-shrink-0">|</span>
+                <button onclick="_scrollToLayer('advisor-panel')" class="flex-shrink-0 text-xs font-bold px-3 py-1.5 rounded-lg hover:bg-forest-50 hover:text-forest-800 text-gray-500 transition-colors">💬 Advisor</button>
+            </nav>
 
             <!-- ① Input Quality Warnings banner -->
             ${warns.length ? `
@@ -982,227 +1606,497 @@
                 </div>
             </div>` : ''}
 
-            <!-- ② LAYER 1 — Verdict hero -->
-            <div class="${verdictBg} ${verdictColor} p-12 rounded-3xl text-center border-2 border-dashed border-current relative overflow-hidden">
-                <div class="text-6xl mb-6">${verdictIcon}</div>
-                <h2 class="text-5xl font-black mb-4 serif-heading uppercase tracking-tighter">${result.verdict}</h2>
-                <p class="text-xl font-medium opacity-80">HomeTruth Score: ${(result.score||0).toFixed(0)}/100</p>
-                <div class="mt-6 p-5 bg-white bg-opacity-50 rounded-2xl text-left max-w-2xl mx-auto">
-                    <p class="text-base font-medium leading-relaxed">${l1.one_line_reason || result.verdict_explanation || ''}</p>
-                </div>
-            </div>
-
-            <!-- ③ LAYER 2 — Peak stress snapshot -->
-            <div class="card p-8 border-l-4 ${v.includes('Reconsider') ? 'border-red-500' : v.includes('Think') ? 'border-amber-500' : 'border-forest-600'}">
-                <h3 class="text-xs font-bold text-gray-500 uppercase tracking-widest mb-5">Worst Phase Snapshot</h3>
-                <div class="grid grid-cols-2 md:grid-cols-4 gap-6">
+            <!-- ══════════════════════════════════════════════════════════════
+                 LAYER 1 — THE VERDICT
+                 One verdict. One honest sentence. No hedging.
+            ══════════════════════════════════════════════════════════════ -->
+            <div id="layer-1" class="scroll-mt-24">
+                <div class="flex items-center gap-3 mb-4">
+                    <span class="w-7 h-7 rounded-full bg-forest-900 text-white text-xs font-black flex items-center justify-center flex-shrink-0">1</span>
                     <div>
-                        <p class="text-xs text-gray-500 mb-1">Worst Phase</p>
-                        <p class="font-bold text-forest-900 text-sm">${l2.worst_phase_label || '—'}</p>
-                        <p class="text-xs text-gray-400">Month ${l2.worst_month ?? '—'}</p>
-                    </div>
-                    <div>
-                        <p class="text-xs text-gray-500 mb-1">Income at Worst</p>
-                        <p class="font-black text-forest-900">${fmt.format(l2.income_at_worst || 0)}</p>
-                    </div>
-                    <div>
-                        <p class="text-xs text-gray-500 mb-1">Total Outflow</p>
-                        <p class="font-black text-red-700">${fmt.format(l2.outflow_at_worst || 0)}</p>
-                    </div>
-                    <div>
-                        <p class="text-xs text-gray-500 mb-1">Surplus Left</p>
-                        <p class="font-black ${(l2.surplus_at_worst||0) < 0 ? 'text-red-700' : 'text-forest-700'}">${fmt.format(l2.surplus_at_worst || 0)}</p>
-                        <p class="text-xs text-gray-400">Stress: ${((l2.stress_ratio||0)*100).toFixed(0)}% of income</p>
+                        <p class="text-xs font-bold text-forest-800 uppercase tracking-widest">Layer 1 — The Verdict</p>
+                        <p class="text-[11px] text-gray-400">One verdict. One honest sentence. Based on your worst phase, not averages.</p>
                     </div>
                 </div>
-            </div>
 
-            <!-- ④ LAYER 3 — Journey narrative -->
-            <div class="card p-8">
-                <h3 class="text-xs font-bold text-gray-500 uppercase tracking-widest mb-5">Full Journey Narrative</h3>
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    ${(l3.phase_labels || []).map((label, i) => `
-                    <div class="p-4 rounded-xl border border-earth-100 bg-earth-50">
-                        <p class="text-xs font-bold text-earth-800 uppercase tracking-widest mb-1">${label}</p>
-                        <p class="text-sm text-gray-700 leading-relaxed">${(l3.phase_summaries || [])[i] || ''}</p>
-                    </div>`).join('')}
+                <div class="${verdictBg} ${verdictColor} p-10 rounded-3xl text-center border-2 border-dashed border-current relative overflow-hidden">
+                    <div class="text-6xl mb-4">${verdictIcon}</div>
+                    <h2 class="text-5xl font-black mb-3 serif-heading uppercase tracking-tighter">${result.verdict}</h2>
+                    <p class="text-lg font-medium opacity-80">HomeTruth Score: ${(result.score||0).toFixed(0)}/100</p>
+                    <div class="mt-3 flex justify-center gap-6 text-sm opacity-70">
+                        <span>True Total Cost: <strong>${fi(result.total_cost || 0)}</strong></span>
+                        <span>Loan Principal: <strong>${fi((ls.principal)||0)}</strong></span>
+                        <span>Confidence: <strong>${result.confidence_level || '—'}</strong></span>
+                    </div>
+                    <div class="mt-5 p-5 bg-white bg-opacity-60 rounded-2xl text-left max-w-2xl mx-auto">
+                        <p class="text-base font-semibold leading-relaxed">${l1.one_line_reason || result.verdict_explanation || ''}</p>
+                    </div>
                 </div>
-            </div>
 
-            <!-- ⑤ Key metrics strip -->
-            <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
-                <div class="card p-5">
-                    <h4 class="text-[10px] font-bold text-earth-800 uppercase tracking-widest mb-1">FOIR</h4>
-                    <div class="text-2xl font-black text-forest-900">${foirPct.toFixed(1)}%</div>
-                    <p class="text-xs text-gray-500 mt-1">EMIs / Income</p>
-                </div>
-                <div class="card p-5">
-                    <h4 class="text-[10px] font-bold text-earth-800 uppercase tracking-widest mb-1">Emergency Buffer</h4>
-                    <div class="text-2xl font-black ${bufferRemaining < 3 ? 'text-red-700' : 'text-forest-900'}">${bufferRemaining.toFixed(1)}m</div>
-                    <p class="text-xs text-gray-500 mt-1">Target: ${bufferTarget.toFixed(0)}m</p>
-                </div>
-                <div class="card p-5">
-                    <h4 class="text-[10px] font-bold text-earth-800 uppercase tracking-widest mb-1">Pre-EMI Peak</h4>
-                    <div class="text-2xl font-black text-forest-900">${fmt.format(preEmiPeak)}</div>
-                    <p class="text-xs text-gray-500 mt-1">During construction</p>
-                </div>
-                <div class="card p-5">
-                    <h4 class="text-[10px] font-bold text-earth-800 uppercase tracking-widest mb-1">Post-Possession Surplus</h4>
-                    <div class="text-2xl font-black ${postSurplus < 0 ? 'text-red-700' : 'text-forest-900'}">${fmt.format(postSurplus)}</div>
-                    <p class="text-xs text-gray-500 mt-1">Monthly after all costs</p>
+                <!-- Action bar -->
+                <div class="flex flex-wrap gap-3 justify-end mt-4">
+                    <button id="verdict-save-btn" onclick="saveAnalysis()"
+                            class="inline-flex items-center gap-2 text-sm font-bold text-forest-700 border border-forest-200 bg-forest-50 hover:bg-forest-100 px-4 py-2.5 rounded-xl transition-colors">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4"/></svg>
+                        Save &amp; Share
+                    </button>
+                    <button onclick="downloadSummaryPdf()"
+                            class="inline-flex items-center gap-2 text-sm font-bold text-gray-600 border border-earth-200 bg-white hover:bg-earth-50 px-4 py-2.5 rounded-xl transition-colors">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                        Download PDF
+                    </button>
+                    <button onclick="downloadSummary(lastResult)"
+                            class="inline-flex items-center gap-2 text-sm font-bold text-gray-600 border border-earth-200 bg-white hover:bg-earth-50 px-4 py-2.5 rounded-xl transition-colors">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                        Export JSON
+                    </button>
                 </div>
             </div>
 
-            <!-- ⑥ LAYER 4 — Why this verdict + Risks -->
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <div class="card p-8">
-                    <h3 class="text-xs font-bold text-earth-800 uppercase tracking-widest mb-5">Why This Verdict</h3>
-                    <ul class="space-y-4">
-                        ${topReasons.map(r => `
-                        <li class="flex items-start gap-3 text-gray-700">
-                            <svg class="w-5 h-5 text-forest-600 flex-shrink-0 mt-0.5" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd"></path></svg>
-                            <span class="text-sm font-medium leading-relaxed">${r}</span>
-                        </li>`).join('')}
-                    </ul>
+            <!-- ══════════════════════════════════════════════════════════════
+                 LAYER 2 — PEAK STRESS SNAPSHOT
+                 The specific worst month — exact numbers, no averages.
+            ══════════════════════════════════════════════════════════════ -->
+            <div id="layer-2" class="scroll-mt-24">
+                <div class="flex items-center gap-3 mb-4">
+                    <span class="w-7 h-7 rounded-full bg-forest-900 text-white text-xs font-black flex items-center justify-center flex-shrink-0">2</span>
+                    <div>
+                        <p class="text-xs font-bold text-forest-800 uppercase tracking-widest">Layer 2 — Peak Stress Snapshot</p>
+                        <p class="text-[11px] text-gray-400">The exact worst month — income vs outflow vs surplus. Never an average.</p>
+                    </div>
                 </div>
-                <div class="card p-8">
-                    <h3 class="text-xs font-bold text-red-800 uppercase tracking-widest mb-5">Critical Risks</h3>
-                    <ul class="space-y-4">
-                        ${risks.length
-                            ? risks.map(r => `
-                            <li class="flex items-start gap-3 text-red-900">
-                                <svg class="w-5 h-5 text-red-500 flex-shrink-0 mt-0.5" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clip-rule="evenodd"></path></svg>
-                                <span class="text-sm font-bold leading-relaxed">${r}</span>
-                            </li>`).join('')
-                            : '<li class="text-sm text-forest-700 font-bold">✅ No high-priority risks identified.</li>'
-                        }
-                    </ul>
-                </div>
-            </div>
-
-            <!-- ⑦ LAYER 5a — Can Proceed If + Hard Gates -->
-            ${(canIf.length || hardGates.length) ? `
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-                ${canIf.length ? `
-                <div class="card p-8 bg-amber-50 border-amber-200">
-                    <h3 class="text-xs font-bold text-amber-800 uppercase tracking-widest mb-5">✅ Can Proceed If…</h3>
-                    <ul class="space-y-3">
-                        ${canIf.map(c => `
-                        <li class="flex items-start gap-3">
-                            <span class="text-amber-500 font-black mt-0.5">→</span>
-                            <span class="text-sm text-amber-900 font-medium leading-relaxed">${c}</span>
-                        </li>`).join('')}
-                    </ul>
-                </div>` : ''}
-                ${hardGates.length ? `
-                <div class="card p-8 bg-red-50 border-red-200">
-                    <h3 class="text-xs font-bold text-red-800 uppercase tracking-widest mb-5">🚫 Hard Gates — Must Resolve First</h3>
-                    <ul class="space-y-3">
-                        ${hardGates.map(g => `
-                        <li class="flex items-start gap-3">
-                            <span class="text-red-500 font-black mt-0.5">✗</span>
-                            <span class="text-sm text-red-900 font-bold leading-relaxed">${g}</span>
-                        </li>`).join('')}
-                    </ul>
-                </div>` : ''}
-            </div>` : ''}
-
-            <!-- ⑧ LAYER 5b — Ranked Recommendations -->
-            <div class="card p-8 bg-forest-900 text-white">
-                <h3 class="text-xs font-bold text-forest-200 uppercase tracking-widest mb-6">Ranked Recommendations</h3>
-                <div class="space-y-4">
-                    ${recs.length
-                        ? recs.map((r, i) => `
-                        <div class="p-5 bg-forest-800 rounded-2xl">
-                            <div class="flex items-start justify-between gap-4 mb-2">
-                                <div class="flex items-center gap-3">
-                                    <span class="w-6 h-6 rounded-full bg-forest-700 text-forest-200 text-xs font-black flex items-center justify-center flex-shrink-0">${i+1}</span>
-                                    <span class="text-sm font-bold text-white leading-snug">${r.action}</span>
+                <div class="card border-l-4 ${v.includes('Reconsider') ? 'border-red-500' : v.includes('Think') ? 'border-amber-500' : 'border-forest-600'} overflow-hidden">
+                    <div class="px-8 pt-7 pb-5 border-b border-earth-100">
+                        <div class="flex items-center gap-3 mb-1">
+                            <span class="text-xs font-bold uppercase tracking-widest ${v.includes('Reconsider') ? 'text-red-600' : v.includes('Think') ? 'text-amber-600' : 'text-forest-600'}">${l2.worst_phase_label || 'Worst Phase'}</span>
+                            <span class="text-xs text-gray-400">· Month ${l2.worst_month ?? '—'}</span>
+                        </div>
+                        <p class="text-sm text-gray-600">This is the single hardest month in your entire financial journey.</p>
+                    </div>
+                    <div class="px-8 py-6">
+                        ${(() => {
+                            const income  = l2.income_at_worst  || 0;
+                            const outflow = l2.outflow_at_worst || 0;
+                            const surplus = l2.surplus_at_worst || 0;
+                            const maxVal  = Math.max(income, outflow, 1);
+                            const incPct  = Math.min(100, (income  / maxVal) * 100).toFixed(1);
+                            const outPct  = Math.min(100, (outflow / maxVal) * 100).toFixed(1);
+                            const surplusNeg = surplus < 0;
+                            return `
+                            <div class="space-y-4 mb-6">
+                                <div>
+                                    <div class="flex justify-between text-xs font-semibold text-gray-500 mb-1"><span>Monthly Income</span><span class="font-black text-forest-900">${fi(income)}</span></div>
+                                    <div class="h-3 bg-earth-100 rounded-full overflow-hidden"><div class="h-full bg-forest-500 rounded-full" style="width:${incPct}%"></div></div>
                                 </div>
-                                <span class="text-[10px] font-bold px-2 py-1 rounded-full flex-shrink-0 ${priBadge(r.priority)}">${r.priority}</span>
+                                <div>
+                                    <div class="flex justify-between text-xs font-semibold text-gray-500 mb-1"><span>Total Outflow</span><span class="font-black text-red-700">${fi(outflow)}</span></div>
+                                    <div class="h-3 bg-earth-100 rounded-full overflow-hidden"><div class="h-full ${surplusNeg ? 'bg-red-500' : 'bg-amber-400'} rounded-full" style="width:${outPct}%"></div></div>
+                                </div>
                             </div>
-                            <p class="text-xs text-forest-300 ml-9 mb-1">${r.why || ''}</p>
-                            ${r.rupee_impact ? `<p class="text-xs font-bold text-green-300 ml-9">💰 ${r.rupee_impact}</p>` : ''}
-                            <div class="flex gap-3 ml-9 mt-2">
-                                ${r.difficulty ? `<span class="text-[10px] text-forest-400">Effort: ${r.difficulty}</span>` : ''}
-                                ${r.risk_solved ? `<span class="text-[10px] text-forest-400">Fixes: ${r.risk_solved}</span>` : ''}
+                            <div class="flex items-center justify-between p-4 rounded-xl ${surplusNeg ? 'bg-red-50 border border-red-200' : 'bg-forest-50 border border-forest-200'}">
+                                <div>
+                                    <p class="text-xs font-bold ${surplusNeg ? 'text-red-700' : 'text-forest-700'} uppercase tracking-widest">Monthly Surplus at Worst</p>
+                                    <p class="text-3xl font-black ${surplusNeg ? 'text-red-700' : 'text-forest-900'} mt-1">${fi(surplus)}</p>
+                                </div>
+                                <div class="text-right">
+                                    <p class="text-xs text-gray-500">Stress Ratio</p>
+                                    <p class="text-2xl font-black ${(l2.stress_ratio||0) > 0.9 ? 'text-red-700' : 'text-forest-900'}">${((l2.stress_ratio||0)*100).toFixed(0)}%</p>
+                                    <p class="text-[10px] text-gray-400">of income consumed</p>
+                                </div>
+                            </div>`;
+                        })()}
+                    </div>
+                    <div class="grid grid-cols-2 sm:grid-cols-4 divide-x divide-y sm:divide-y-0 divide-earth-100 border-t border-earth-100">
+                        <div class="px-6 py-4">
+                            <p class="text-[10px] font-bold text-earth-800 uppercase tracking-widest mb-1">FOIR</p>
+                            <p class="text-xl font-black ${foirPct > 55 ? 'text-red-700' : 'text-forest-900'}">${foirPct.toFixed(1)}%</p>
+                            <p class="text-[10px] text-gray-400 mt-0.5">Bank limit: 55%</p>
+                        </div>
+                        <div class="px-6 py-4">
+                            <p class="text-[10px] font-bold text-earth-800 uppercase tracking-widest mb-1">Emergency Buffer</p>
+                            <p class="text-xl font-black ${bufferRemaining < 3 ? 'text-red-700' : 'text-forest-900'}">${bufferRemaining.toFixed(1)} mo</p>
+                            <p class="text-[10px] text-gray-400 mt-0.5">Target: ${bufferTarget.toFixed(0)} months</p>
+                        </div>
+                        <div class="px-6 py-4">
+                            <p class="text-[10px] font-bold text-earth-800 uppercase tracking-widest mb-1">Pre-EMI Peak</p>
+                            <p class="text-xl font-black text-forest-900" title="${fmt.format(preEmiPeak)}">${fi(preEmiPeak)}</p>
+                            <p class="text-[10px] text-gray-400 mt-0.5">During construction</p>
+                        </div>
+                        <div class="px-6 py-4">
+                            <p class="text-[10px] font-bold text-earth-800 uppercase tracking-widest mb-1">Post-Possession Surplus</p>
+                            <p class="text-xl font-black ${postSurplus < 0 ? 'text-red-700' : 'text-forest-900'}" title="${fmt.format(postSurplus)}">${fi(postSurplus)}</p>
+                            <p class="text-[10px] text-gray-400 mt-0.5">Monthly after all costs</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ══════════════════════════════════════════════════════════════
+                 LAYER 3 — FULL JOURNEY NARRATIVE
+                 Phase-by-phase story of the entire affordability timeline.
+            ══════════════════════════════════════════════════════════════ -->
+            <div id="layer-3" class="scroll-mt-24">
+                <div class="flex items-center gap-3 mb-4">
+                    <span class="w-7 h-7 rounded-full bg-forest-900 text-white text-xs font-black flex items-center justify-center flex-shrink-0">3</span>
+                    <div>
+                        <p class="text-xs font-bold text-forest-800 uppercase tracking-widest">Layer 3 — Full Journey Narrative</p>
+                        <p class="text-[11px] text-gray-400">Phase-by-phase story from booking to stabilisation. Every phase has a different risk profile.</p>
+                    </div>
+                </div>
+                <div class="card p-8">
+                    ${(l3.phase_labels || []).length === 0
+                        ? '<p class="text-sm text-gray-400 italic">Journey narrative not available.</p>'
+                        : `<div class="relative">
+                            <div class="hidden md:block absolute top-5 left-0 right-0 h-0.5 bg-earth-200 z-0" style="margin:0 2.5rem"></div>
+                            <div class="grid grid-cols-1 md:grid-cols-${Math.min(4,(l3.phase_labels||[]).length)} gap-4 relative z-10">
+                                ${(l3.phase_labels||[]).map((label,i)=>{
+                                    const isPeak = label.toLowerCase().includes('peak')||label.toLowerCase().includes('stress');
+                                    const isLast = i===(l3.phase_labels||[]).length-1;
+                                    const nodeColor = isPeak?(v.includes('Reconsider')?'bg-red-500 border-red-500':'bg-amber-500 border-amber-500'):isLast?'bg-forest-600 border-forest-600':'bg-white border-earth-300';
+                                    const textColor = isPeak?'text-red-800':'text-earth-800';
+                                    const bgColor   = isPeak?(v.includes('Reconsider')?'bg-red-50 border-red-200':'bg-amber-50 border-amber-200'):isLast?'bg-forest-50 border-forest-200':'bg-earth-50 border-earth-100';
+                                    return `<div class="flex flex-col items-center text-center">
+                                        <div class="w-10 h-10 rounded-full border-2 ${nodeColor} flex items-center justify-center mb-3 flex-shrink-0 shadow-sm">
+                                            <span class="text-xs font-black ${isPeak||isLast?'text-white':'text-gray-500'}">${i+1}</span>
+                                        </div>
+                                        <div class="p-4 rounded-xl border ${bgColor} w-full text-left">
+                                            <p class="text-[10px] font-bold ${textColor} uppercase tracking-widest mb-2">${label}</p>
+                                            <p class="text-xs text-gray-600 leading-relaxed">${(l3.phase_summaries||[])[i]||''}</p>
+                                        </div>
+                                    </div>`;
+                                }).join('')}
                             </div>
-                        </div>`).join('')
-                        : '<p class="text-sm text-forest-300">No specific recommendations — this plan looks solid.</p>'
+                        </div>`
                     }
+                    <div class="mt-8 pt-6 border-t border-earth-100">
+                        <p class="text-xs font-bold text-earth-800 uppercase tracking-widest mb-4">Corpus &amp; Outflow Over Time</p>
+                        <div class="h-56"><canvas id="cashflowChart"></canvas></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ══════════════════════════════════════════════════════════════
+                 LAYER 4 — WHY THIS VERDICT
+                 Top reasons + worst-month cost breakdown + critical risks.
+            ══════════════════════════════════════════════════════════════ -->
+            <div id="layer-4" class="scroll-mt-24">
+                <div class="flex items-center gap-3 mb-4">
+                    <span class="w-7 h-7 rounded-full bg-forest-900 text-white text-xs font-black flex items-center justify-center flex-shrink-0">4</span>
+                    <div>
+                        <p class="text-xs font-bold text-forest-800 uppercase tracking-widest">Layer 4 — Why This Verdict</p>
+                        <p class="text-[11px] text-gray-400">Specific reasons with ₹ amounts. No vague statements.</p>
+                    </div>
+                </div>
+                <div class="space-y-4">
+                    <div class="card p-8">
+                        <h3 class="text-xs font-bold text-earth-800 uppercase tracking-widest mb-5">Top Reasons</h3>
+                        <ol class="space-y-4">
+                            ${topReasons.map((r,i)=>`
+                            <li class="flex items-start gap-4">
+                                <span class="w-6 h-6 rounded-full bg-forest-100 text-forest-800 text-xs font-black flex items-center justify-center flex-shrink-0 mt-0.5">${i+1}</span>
+                                <span class="text-sm font-medium text-gray-700 leading-relaxed">${r}</span>
+                            </li>`).join('')}
+                        </ol>
+                    </div>
+                    ${(()=>{
+                        const wp=result.worst_phase||{};
+                        const components=[
+                            {label:'Pre-EMI',val:wp.pre_emi||0,color:'bg-blue-400'},
+                            {label:'Home Loan EMI',val:wp.full_emi||0,color:'bg-blue-600'},
+                            {label:'Rent',val:wp.rent||0,color:'bg-amber-400'},
+                            {label:'Existing EMI',val:wp.existing_emi||0,color:'bg-orange-400'},
+                            {label:'Living Expenses',val:wp.living_expenses||0,color:'bg-gray-400'},
+                            {label:'Maintenance',val:wp.maintenance||0,color:'bg-teal-400'},
+                            {label:'One-time Payment',val:wp.one_time_payment||0,color:'bg-red-400'},
+                        ].filter(c=>c.val>0).sort((a,b)=>b.val-a.val);
+                        if(!components.length) return '';
+                        const total=components.reduce((s,c)=>s+c.val,0);
+                        return `<div class="card p-8">
+                            <h3 class="text-xs font-bold text-earth-800 uppercase tracking-widest mb-5">Worst-Month Cost Breakdown — Month ${l2.worst_month??'—'}</h3>
+                            <div class="space-y-3">
+                                ${components.map(c=>{
+                                    const pct=total>0?((c.val/total)*100).toFixed(1):0;
+                                    return `<div>
+                                        <div class="flex justify-between text-xs font-semibold text-gray-600 mb-1">
+                                            <span>${c.label}</span><span class="font-black text-gray-800">${fi(c.val)} <span class="font-normal text-gray-400">(${pct}%)</span></span>
+                                        </div>
+                                        <div class="h-2.5 bg-earth-100 rounded-full overflow-hidden"><div class="h-full ${c.color} rounded-full" style="width:${pct}%"></div></div>
+                                    </div>`;
+                                }).join('')}
+                                <div class="pt-3 border-t border-earth-200 flex justify-between text-sm font-bold">
+                                    <span class="text-gray-700">Total Outflow</span><span class="text-red-700">${fi(total)}</span>
+                                </div>
+                            </div>
+                        </div>`;
+                    })()}
+                    <div class="card p-8">
+                        <h3 class="text-xs font-bold text-red-800 uppercase tracking-widest mb-5">Critical Risks</h3>
+                        <ul class="space-y-4">
+                            ${risks.length
+                                ?risks.map((r,i)=>`
+                                <li class="flex items-start gap-3">
+                                    <span class="w-5 h-5 rounded-full bg-red-100 text-red-700 text-[10px] font-black flex items-center justify-center flex-shrink-0 mt-0.5">${i+1}</span>
+                                    <span class="text-sm font-semibold text-red-900 leading-relaxed">${r}</span>
+                                </li>`).join('')
+                                :'<li class="flex items-center gap-2 text-sm text-forest-700 font-bold"><span>✅</span> No high-priority risks identified.</li>'
+                            }
+                        </ul>
+                    </div>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div class="card p-6">
+                            <h3 class="text-xs font-bold text-earth-800 uppercase tracking-widest mb-3">Analysis Confidence</h3>
+                            <div class="flex items-center gap-3">
+                                <span class="text-2xl">${result.confidence_level==='High'?'🟢':result.confidence_level==='Medium'?'🟡':'🔴'}</span>
+                                <div>
+                                    <p class="font-black text-forest-900">${result.confidence_level||'—'}</p>
+                                    <p class="text-xs text-gray-500 mt-0.5">${(result.confidence_reasons||[]).slice(0,2).join(' · ')||'Based on input completeness and assumption quality.'}</p>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="card p-6">
+                            <h3 class="text-xs font-bold text-earth-800 uppercase tracking-widest mb-3">Bank Eligibility Note</h3>
+                            <p class="text-xs text-gray-600 leading-relaxed">${result.bank_eligibility_note||'—'}</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ══════════════════════════════════════════════════════════════
+                 LAYER 5 — WHAT TO DO
+                 Hard gates → Can Proceed If → Ranked Recommendations.
+            ══════════════════════════════════════════════════════════════ -->
+            <div id="layer-5" class="scroll-mt-24">
+                <div class="flex items-center gap-3 mb-4">
+                    <span class="w-7 h-7 rounded-full bg-forest-900 text-white text-xs font-black flex items-center justify-center flex-shrink-0">5</span>
+                    <div>
+                        <p class="text-xs font-bold text-forest-800 uppercase tracking-widest">Layer 5 — What To Do</p>
+                        <p class="text-[11px] text-gray-400">Hard gates you must clear → conditions to proceed → ranked actions. In that order.</p>
+                    </div>
+                </div>
+                <div class="space-y-4">
+                    ${hardGates.length?`
+                    <div class="card p-8 border-l-4 border-red-500 bg-red-50">
+                        <div class="flex items-center gap-2 mb-4">
+                            <span class="text-lg">🚫</span>
+                            <h3 class="text-xs font-bold text-red-800 uppercase tracking-widest">Step 5a — Hard Gates</h3>
+                            <span class="text-[10px] font-bold bg-red-200 text-red-800 px-2 py-0.5 rounded-full">Must resolve before proceeding</span>
+                        </div>
+                        <p class="text-xs text-red-700 mb-4">These are structural blockers. The plan cannot work until each is resolved.</p>
+                        <ol class="space-y-3">
+                            ${hardGates.map((g,i)=>`
+                            <li class="flex items-start gap-3">
+                                <span class="w-5 h-5 rounded-full bg-red-200 text-red-800 text-[10px] font-black flex items-center justify-center flex-shrink-0 mt-0.5">${i+1}</span>
+                                <span class="text-sm font-bold text-red-900 leading-relaxed">${g}</span>
+                            </li>`).join('')}
+                        </ol>
+                    </div>`:''}
+                    ${canIf.length?`
+                    <div class="card p-8 border-l-4 border-amber-400 bg-amber-50">
+                        <div class="flex items-center gap-2 mb-4">
+                            <span class="text-lg">✅</span>
+                            <h3 class="text-xs font-bold text-amber-800 uppercase tracking-widest">Step 5b — Can Proceed If…</h3>
+                            <span class="text-[10px] font-bold bg-amber-200 text-amber-800 px-2 py-0.5 rounded-full">Conditional green light</span>
+                        </div>
+                        <p class="text-xs text-amber-700 mb-4">Confirm each condition before signing. These are quantified thresholds, not vague advice.</p>
+                        <ol class="space-y-3">
+                            ${canIf.map((c,i)=>`
+                            <li class="flex items-start gap-3">
+                                <span class="w-5 h-5 rounded-full bg-amber-200 text-amber-800 text-[10px] font-black flex items-center justify-center flex-shrink-0 mt-0.5">${i+1}</span>
+                                <span class="text-sm font-medium text-amber-900 leading-relaxed">${c}</span>
+                            </li>`).join('')}
+                        </ol>
+                    </div>`:''}
+                    <div class="card overflow-hidden">
+                        <div class="bg-forest-900 px-8 py-5 flex items-center justify-between">
+                            <div>
+                                <div class="flex items-center gap-2">
+                                    <span class="text-lg">📋</span>
+                                    <h3 class="text-xs font-bold text-forest-200 uppercase tracking-widest">Step 5c — Ranked Recommendations</h3>
+                                </div>
+                                <p class="text-[11px] text-forest-400 mt-1">Sorted by impact. Each targets a specific stress driver.</p>
+                            </div>
+                            <span class="text-xs font-bold text-forest-300">${recs.length} action${recs.length!==1?'s':''}</span>
+                        </div>
+                        <div class="divide-y divide-forest-800 bg-forest-900">
+                            ${recs.length
+                                ?recs.map((r,i)=>`
+                                <div class="px-8 py-5 hover:bg-forest-800 transition-colors">
+                                    <div class="flex items-start justify-between gap-4 mb-2">
+                                        <div class="flex items-start gap-3 flex-1 min-w-0">
+                                            <span class="w-6 h-6 rounded-full bg-forest-700 text-forest-200 text-xs font-black flex items-center justify-center flex-shrink-0 mt-0.5">${i+1}</span>
+                                            <span class="text-sm font-bold text-white leading-snug">${r.action}</span>
+                                        </div>
+                                        <span class="text-[10px] font-bold px-2 py-1 rounded-full flex-shrink-0 ${priBadge(r.priority)}">${r.priority}</span>
+                                    </div>
+                                    <p class="text-xs text-forest-300 ml-9 mb-1.5">${r.why||''}</p>
+                                    ${r.rupee_impact?`<p class="text-xs font-bold text-green-300 ml-9 mb-1.5">💰 ${r.rupee_impact}</p>`:''}
+                                    <div class="flex flex-wrap gap-3 ml-9">
+                                        ${r.difficulty?`<span class="text-[10px] bg-forest-800 text-forest-300 px-2 py-0.5 rounded">Effort: ${r.difficulty}</span>`:''}
+                                        ${r.risk_solved?`<span class="text-[10px] bg-forest-800 text-forest-300 px-2 py-0.5 rounded">Fixes: ${r.risk_solved}</span>`:''}
+                                    </div>
+                                </div>`).join('')
+                                :'<div class="px-8 py-6 text-sm text-forest-300">No specific recommendations — this plan looks solid.</div>'
+                            }
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div class="card p-6 bg-blue-50 border-blue-100">
+                            <h3 class="text-xs font-bold text-blue-800 uppercase tracking-widest mb-4">Tax Benefits (Year 1 Estimate)</h3>
+                            <div class="space-y-3">
+                                <div class="flex justify-between text-sm"><span class="text-blue-700">Section 24b (Interest)</span><span class="font-bold text-blue-900">${fmt.format((result.tax_benefits||{}).section_24b||0)}</span></div>
+                                <div class="flex justify-between text-sm"><span class="text-blue-700">Section 80C (Principal)</span><span class="font-bold text-blue-900">${fmt.format((result.tax_benefits||{}).section_80c||0)}</span></div>
+                                <div class="pt-3 border-t border-blue-200 flex justify-between items-center">
+                                    <span class="text-blue-800 font-bold text-sm">Monthly Net Saving</span>
+                                    <span class="text-xl font-black text-blue-900">${fmt.format((result.tax_benefits||{}).monthly_benefit||0)}</span>
+                                </div>
+                                <p class="text-[11px] text-blue-600 leading-relaxed">${result.tax_note||''}</p>
+                            </div>
+                        </div>
+                        <div class="card p-6 bg-amber-50 border-amber-100">
+                            <h3 class="text-xs font-bold text-amber-800 uppercase tracking-widest mb-4">Rate Stress Test (+2%)</h3>
+                            <div class="flex justify-between items-end mb-4">
+                                <div>
+                                    <p class="text-2xl font-black text-amber-900">${fmt.format((result.stress_test||{}).stress_emi_2pct||0)}</p>
+                                    <p class="text-xs text-amber-700 mt-1">EMI at +2% rate</p>
+                                </div>
+                                <div class="text-right">
+                                    <p class="text-lg font-bold text-amber-900">+${fmt.format((result.stress_test||{}).emi_increase_2pct||0)}</p>
+                                    <p class="text-xs text-amber-700">Monthly increase</p>
+                                </div>
+                            </div>
+                            <div class="pt-3 border-t border-amber-200 flex justify-between text-sm">
+                                <span class="text-amber-800">Stress FOIR</span>
+                                <span class="font-bold text-amber-900">${((result.stress_test||{}).stress_foir_2pct||0).toFixed(1)}%</span>
+                            </div>
+                            ${result.opportunity_cost_note?`<p class="text-[11px] text-amber-700 mt-3 leading-relaxed">${result.opportunity_cost_note}</p>`:''}
+                        </div>
+                    </div>
                 </div>
             </div>
 
             <!-- ⑨ Stress Scenarios -->
-            ${scenarios.length ? `
-            <div class="card p-8">
-                <h3 class="text-xs font-bold text-earth-800 uppercase tracking-widest mb-6">🔬 Stress Scenarios — What-If Analysis</h3>
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    ${scenarios.map(s => `
-                    <div class="p-5 rounded-2xl border ${s.verdict_changes ? 'border-red-200 bg-red-50' : 'border-earth-200 bg-earth-50'}">
-                        <div class="flex items-center justify-between mb-3">
-                            <p class="text-sm font-bold text-gray-800">${s.scenario_name}</p>
-                            <span class="text-[10px] font-bold px-2 py-1 rounded-full ${scenBadge(s.verdict_would_be)}">${s.verdict_would_be}</span>
+            ${scenarios.length ? (() => {
+                const individual = scenarios.filter(s => (s.scenario_params?.scenario_type || s.scenario_type || '') !== 'compound');
+
+                const compound   = scenarios.filter(s => (s.scenario_params?.scenario_type || s.scenario_type || '') === 'compound');
+
+                const renderCard = (s, isCompound) => `
+                    <div class="p-5 rounded-2xl border ${
+                        isCompound
+                            ? (s.verdict_changes ? 'border-purple-300 bg-purple-50' : 'border-purple-100 bg-purple-50')
+                            : (s.verdict_changes ? 'border-red-200 bg-red-50' : 'border-earth-200 bg-earth-50')
+                    }">
+                        <div class="flex items-start justify-between mb-3 gap-2">
+                            <div class="flex items-center gap-2 flex-1 min-w-0">
+                                ${isCompound ? '<span class="text-[10px] font-bold bg-purple-200 text-purple-800 px-1.5 py-0.5 rounded flex-shrink-0">COMPOUND</span>' : ''}
+                                <p class="text-sm font-bold text-gray-800 truncate">${s.scenario_name}</p>
+                            </div>
+                            <span class="text-[10px] font-bold px-2 py-1 rounded-full flex-shrink-0 ${scenBadge(s.verdict_would_be)}">${s.verdict_would_be}</span>
                         </div>
                         <p class="text-xs text-gray-600 leading-relaxed">${s.key_change}</p>
-                        <div class="flex gap-4 mt-3 text-xs text-gray-500">
-                            <span>Worst surplus: ${fmt.format(s.worst_surplus)}</span>
-                            <span>Buffer: ${(s.buffer_at_worst||0).toFixed(1)}m</span>
+                        <div class="flex flex-wrap gap-4 mt-3 text-xs text-gray-500">
+                            <span>Worst surplus: <span class="font-semibold ${s.worst_surplus < 0 ? 'text-red-600' : ''}">${fmt.format(s.worst_surplus)}</span></span>
+                            <span>Buffer: <span class="font-semibold ${(s.buffer_at_worst||0) < 3 ? 'text-red-600' : ''}">${(s.buffer_at_worst||0).toFixed(1)}m</span></span>
+                            ${s.verdict_changes ? '<span class="font-bold text-red-600">⚠ Verdict changes</span>' : '<span class="text-forest-600">✓ Verdict holds</span>'}
                         </div>
-                    </div>`).join('')}
-                </div>
-            </div>` : ''}
+                    </div>`;
 
-            <!-- ⑩ Stress Test + Tax Benefits -->
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <div class="card p-8 bg-amber-50 border-amber-100">
-                    <h3 class="text-xs font-bold text-amber-800 uppercase tracking-widest mb-4">Interest Rate Stress Test (+2%)</h3>
-                    <div class="flex justify-between items-end">
+                return `
+                <div id="section-scenarios" class="card p-8 space-y-8 scroll-mt-24">
+                    <div class="flex items-center gap-3">
+                        <span class="text-lg">🔬</span>
                         <div>
-                            <p class="text-2xl font-black text-amber-900">${fmt.format((result.stress_test||{}).stress_emi_2pct || 0)}</p>
-                            <p class="text-xs text-amber-700 mt-1">New estimated EMI at +2% rate</p>
-                        </div>
-                        <div class="text-right">
-                            <p class="text-lg font-bold text-amber-900">+${fmt.format((result.stress_test||{}).emi_increase_2pct || 0)}</p>
-                            <p class="text-xs text-amber-700">Monthly Increase</p>
+                            <h3 class="text-xs font-bold text-earth-800 uppercase tracking-widest">Stress Scenarios — What-If Analysis</h3>
+                            <p class="text-[11px] text-gray-400 mt-0.5">How your verdict changes under rate hikes, delays, income shocks, and dual shocks.</p>
                         </div>
                     </div>
-                    <div class="mt-6 pt-6 border-t border-amber-200">
-                        <div class="flex justify-between text-sm">
-                            <span class="text-amber-800">Stress FOIR</span>
-                            <span class="font-bold text-amber-900">${((result.stress_test||{}).stress_foir_2pct||0).toFixed(1)}%</span>
+
+                    ${individual.length ? `
+                    <div>
+                        <p class="text-[11px] font-bold text-gray-400 uppercase tracking-widest mb-4">Individual Scenarios</p>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            ${individual.map(s => renderCard(s, false)).join('')}
+                        </div>
+                    </div>` : ''}
+
+                    ${compound.length ? `
+                    <div>
+                        <div class="flex items-center gap-3 mb-4">
+                            <p class="text-[11px] font-bold text-purple-700 uppercase tracking-widest">Compound Scenarios — Dual Shock</p>
+                            <div class="flex-1 h-px bg-purple-100"></div>
+                        </div>
+                        <p class="text-xs text-gray-500 mb-4 leading-relaxed">
+                            Real crises rarely arrive alone. These scenarios combine an income shock with a simultaneous rate hike —
+                            modelling what happens when both hit at the same time (e.g. job loss during an RBI tightening cycle).
+                        </p>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            ${compound.map(s => renderCard(s, true)).join('')}
+                        </div>
+                        ${compound.some(s => s.verdict_changes) ? `
+                        <div class="mt-4 p-4 bg-purple-50 border border-purple-200 rounded-xl flex items-start gap-3">
+                            <span class="text-purple-600 text-lg flex-shrink-0">⚡</span>
+                            <p class="text-xs text-purple-800 leading-relaxed font-medium">
+                                At least one compound scenario changes your verdict. This means your plan is fragile to simultaneous shocks.
+                                Consider increasing your emergency buffer or reducing loan exposure before proceeding.
+                            </p>
+                        </div>` : `
+                        <div class="mt-4 p-4 bg-forest-50 border border-forest-200 rounded-xl flex items-start gap-3">
+                            <span class="text-forest-600 text-lg flex-shrink-0">✅</span>
+                            <p class="text-xs text-forest-800 leading-relaxed font-medium">
+                                Your plan holds even under dual shocks. This is a strong signal of financial resilience.
+                            </p>
+                        </div>`}
+                    </div>` : ''}
+                </div>`;
+            })() : ''}
+
+            <!-- ⑫ AI Advisor panel -->
+            <div class="card overflow-hidden" id="advisor-panel">
+                <div class="bg-forest-900 px-8 py-5 flex items-center justify-between">
+                    <div class="flex items-center gap-3">
+                        <div class="w-8 h-8 rounded-full bg-forest-600 flex items-center justify-center flex-shrink-0">
+                            <svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z"/></svg>
+                        </div>
+                        <div>
+                            <p class="text-sm font-bold text-white">HomeTruth Advisor</p>
+                            <p class="text-xs text-forest-300">Ask questions about your analysis</p>
                         </div>
                     </div>
+                    <button onclick="toggleAdvisor()" id="advisor-toggle" class="text-forest-300 hover:text-white transition-colors text-xs font-bold">
+                        Hide
+                    </button>
                 </div>
-                <div class="card p-8 bg-blue-50 border-blue-100">
-                    <h3 class="text-xs font-bold text-blue-800 uppercase tracking-widest mb-4">Estimated Tax Benefits (Year 1)</h3>
-                    <div class="space-y-4">
-                        <div class="flex justify-between text-sm">
-                            <span class="text-blue-700">Section 24b (Interest)</span>
-                            <span class="font-bold text-blue-900">${fmt.format((result.tax_benefits||{}).section_24b||0)}</span>
+                <div id="advisor-body">
+                    <div id="advisor-messages" class="px-6 py-4 space-y-4 max-h-80 overflow-y-auto bg-gray-50">
+                        <div class="flex gap-3">
+                            <div class="w-6 h-6 rounded-full bg-forest-700 flex items-center justify-center flex-shrink-0 mt-0.5">
+                                <svg class="w-3 h-3 text-white" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-6-3a2 2 0 11-4 0 2 2 0 014 0zm-2 4a5 5 0 00-4.546 2.916A5.986 5.986 0 0010 16a5.986 5.986 0 004.546-2.084A5 5 0 0010 11z" clip-rule="evenodd"/></svg>
+                            </div>
+                            <div class="bg-white rounded-2xl rounded-tl-none px-4 py-3 shadow-sm border border-earth-200 max-w-lg">
+                                <p class="text-sm text-gray-700 leading-relaxed">
+                                    Hi! I'm your HomeTruth Advisor. Ask me about your EMI, emergency buffer, rent overlap, stress scenarios, tax benefits, or what to do to improve your verdict.
+                                </p>
+                            </div>
                         </div>
-                        <div class="flex justify-between text-sm">
-                            <span class="text-blue-700">Section 80C (Principal)</span>
-                            <span class="font-bold text-blue-900">${fmt.format((result.tax_benefits||{}).section_80c||0)}</span>
-                        </div>
-                        <div class="pt-4 border-t border-blue-200 flex justify-between items-center">
-                            <span class="text-blue-800 font-bold">Monthly Net Saving</span>
-                            <span class="text-xl font-black text-blue-900">${fmt.format((result.tax_benefits||{}).monthly_benefit||0)}</span>
-                        </div>
-                        <p class="text-xs text-blue-600">${result.tax_note || ''}</p>
                     </div>
+                    <div id="advisor-suggestions" class="px-6 py-3 flex flex-wrap gap-2 border-t border-earth-100 bg-white"></div>
+                    <div class="px-6 py-4 border-t border-earth-200 bg-white flex gap-3">
+                        <input id="advisor-input" type="text" placeholder="Ask about your analysis…"
+                               class="flex-1 input-field py-3 text-sm"
+                               onkeydown="if(event.key==='Enter' && !event.shiftKey){event.preventDefault();sendAdvisoryMessage();}"
+                               aria-label="Ask the HomeTruth Advisor">
+                        <button onclick="sendAdvisoryMessage()" id="advisor-send" class="btn-primary px-5 py-3 text-sm flex-shrink-0">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"/></svg>
+                        </button>
+                    </div>
+                    <p class="px-6 pb-3 text-[10px] text-gray-400">
+                        The Advisor uses your evaluation result to answer questions. It does not provide financial advice.
+                        <a href="/terms" class="underline hover:text-gray-600">See disclaimer.</a>
+                    </p>
                 </div>
             </div>
 
-            <!-- ⑪ Cash flow chart -->
-            <div class="card p-8">
-                <h3 class="text-xs font-bold text-earth-800 uppercase tracking-widest mb-6">Payment Journey & Savings Forecast</h3>
-                <div class="h-64">
-                    <canvas id="cashflowChart"></canvas>
-                </div>
-            </div>
-
-            <!-- ⑫ Action buttons -->
+            <!-- ⑬ Action buttons -->
             <div class="flex flex-wrap justify-center gap-4 pt-4">
                 <button type="button" onclick="saveAnalysis()" class="btn-secondary text-base px-8 py-4">
                     💾 Save Analysis
@@ -1224,40 +2118,261 @@
             ? result.cash_flow_series
             : [{ month: 0, savings: 0, outflow: 0 }];
         const canvas = document.getElementById('cashflowChart');
-        if (!canvas) return;
-        const ctx = canvas.getContext('2d');
-        new Chart(ctx, {
-            type: 'line',
-            data: {
-                labels: series.map(s => `M${s.month}`),
-                datasets: [{
-                    label: 'Liquid Corpus',
-                    data: series.map(s => s.savings),
-                    borderColor: '#064E3B',
-                    backgroundColor: 'rgba(6,78,59,0.08)',
-                    fill: true,
-                    tension: 0.4,
-                    pointRadius: 0,
-                    borderWidth: 2
-                }, {
-                    label: 'One-time Outflow',
-                    data: series.map(s => s.outflow),
-                    type: 'bar',
-                    backgroundColor: 'rgba(231,220,210,0.8)',
-                    borderRadius: 3
-                }]
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                plugins: { legend: { position: 'top', labels: { font: { size: 11 } } } },
-                scales: {
-                    x: { ticks: { font: { size: 10 }, maxTicksLimit: 12 } },
-                    y: { ticks: { font: { size: 10 }, callback: v => '₹' + (v >= 100000 ? (v/100000).toFixed(0) + 'L' : (v/1000).toFixed(0) + 'K') } }
+        if (canvas) {
+            const ctx = canvas.getContext('2d');
+            new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: series.map(s => `M${s.month}`),
+                    datasets: [{
+                        label: 'Liquid Corpus',
+                        data: series.map(s => s.savings),
+                        borderColor: '#064E3B',
+                        backgroundColor: 'rgba(6,78,59,0.08)',
+                        fill: true,
+                        tension: 0.4,
+                        pointRadius: 0,
+                        borderWidth: 2
+                    }, {
+                        label: 'One-time Outflow',
+                        data: series.map(s => s.outflow),
+                        type: 'bar',
+                        backgroundColor: 'rgba(231,220,210,0.8)',
+                        borderRadius: 3
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { position: 'top', labels: { font: { size: 11 } } } },
+                    scales: {
+                        x: { ticks: { font: { size: 10 }, maxTicksLimit: 12 } },
+                        y: { ticks: { font: { size: 10 }, callback: v => '₹' + (v >= 100000 ? (v/100000).toFixed(0) + 'L' : (v/1000).toFixed(0) + 'K') } }
+                    }
                 }
-            }
-        });
+            });
+        }
+
+        // Initialize AI Advisor
+        initAdvisor(result);
     }
+    // ─── Multiple Existing EMIs ───────────────────────────────────────────────
+
+    let emiRows = [];
+
+    function addEmiRow(data) {
+        data = data || {};
+        const id = Date.now() + Math.random();
+        emiRows.push({ id, amount: data.amount||0, remaining_months: data.remaining_months||60, loan_type: data.loan_type||'personal', will_close_early: data.will_close_early||false, expected_closure_month: data.expected_closure_month||999 });
+        renderEmiRows();
+    }
+    function removeEmiRow(id) { emiRows = emiRows.filter(r => r.id !== id); renderEmiRows(); }
+    function updateEmiRow(id, field, value) {
+        const row = emiRows.find(r => r.id === id); if (!row) return;
+        if (['amount','remaining_months','expected_closure_month'].includes(field)) row[field] = parseFloat(value)||0;
+        else if (field === 'will_close_early') row[field] = value === 'true' || value === true;
+        else row[field] = value;
+        renderEmiRows();
+    }
+    function renderEmiRows() {
+        const container = document.getElementById('emi-list'); if (!container) return;
+        if (emiRows.length === 0) { container.innerHTML = '<div class="text-xs text-gray-400 italic py-2">No existing EMIs added. Click "Add EMI" if you have active loans.</div>'; return; }
+        container.innerHTML = emiRows.map(row => `
+            <div class="p-4 border border-earth-200 rounded-xl bg-white relative">
+                <button type="button" onclick="removeEmiRow(${row.id})" class="absolute top-3 right-3 text-gray-300 hover:text-red-500 transition-colors" aria-label="Remove EMI"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg></button>
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 pr-6">
+                    <div><label class="text-[10px] font-bold text-gray-400 uppercase tracking-widest block mb-1">Monthly EMI (Rs)</label><input type="number" value="${row.amount}" min="0" onchange="updateEmiRow(${row.id},'amount',this.value)" class="w-full text-sm font-bold text-forest-900 border-b border-earth-200 py-1 bg-transparent focus:outline-none"></div>
+                    <div><label class="text-[10px] font-bold text-gray-400 uppercase tracking-widest block mb-1">Months Remaining</label><input type="number" value="${row.remaining_months}" min="1" onchange="updateEmiRow(${row.id},'remaining_months',this.value)" class="w-full text-sm font-bold text-forest-900 border-b border-earth-200 py-1 bg-transparent focus:outline-none"></div>
+                    <div><label class="text-[10px] font-bold text-gray-400 uppercase tracking-widest block mb-1">Loan Type</label><select onchange="updateEmiRow(${row.id},'loan_type',this.value)" class="w-full text-sm font-bold text-forest-900 border-b border-earth-200 py-1 bg-transparent focus:outline-none"><option value="personal" ${row.loan_type==='personal'?'selected':''}>Personal</option><option value="car" ${row.loan_type==='car'?'selected':''}>Car</option><option value="education" ${row.loan_type==='education'?'selected':''}>Education</option><option value="other" ${row.loan_type==='other'?'selected':''}>Other</option></select></div>
+                    <div><label class="text-[10px] font-bold text-gray-400 uppercase tracking-widest block mb-1">Close Early?</label><select onchange="updateEmiRow(${row.id},'will_close_early',this.value)" class="w-full text-sm font-bold text-forest-900 border-b border-earth-200 py-1 bg-transparent focus:outline-none"><option value="false" ${!row.will_close_early?'selected':''}>No</option><option value="true" ${row.will_close_early?'selected':''}>Yes</option></select></div>
+                </div>
+                ${row.will_close_early ? `<div class="mt-3"><label class="text-[10px] font-bold text-gray-400 uppercase tracking-widest block mb-1">Close at Month #</label><input type="number" value="${row.expected_closure_month}" min="1" onchange="updateEmiRow(${row.id},'expected_closure_month',this.value)" class="w-32 text-sm font-bold text-forest-900 border-b border-earth-200 py-1 bg-transparent focus:outline-none"><span class="text-xs text-gray-400 ml-2">months from today</span></div>` : ''}
+            </div>`).join('');
+    }
+
+    // ─── Multiple Bonus / ESOP Events ────────────────────────────────────────
+
+    let bonusRows = [];
+
+    function addBonusRow(data) {
+        data = data || {};
+        const id = Date.now() + Math.random();
+        bonusRows.push({ id, amount: data.amount||0, expected_month: data.expected_month||12, source: data.source||'bonus', reliability: data.reliability||'likely' });
+        renderBonusRows();
+    }
+    function removeBonusRow(id) { bonusRows = bonusRows.filter(r => r.id !== id); renderBonusRows(); }
+    function updateBonusRow(id, field, value) {
+        const row = bonusRows.find(r => r.id === id); if (!row) return;
+        if (['amount','expected_month'].includes(field)) row[field] = parseFloat(value)||0;
+        else row[field] = value;
+    }
+    function renderBonusRows() {
+        const container = document.getElementById('bonus-list'); if (!container) return;
+        if (bonusRows.length === 0) { container.innerHTML = '<div class="text-xs text-gray-400 italic py-2">No bonus/ESOP events added. Click "Add Inflow" if you expect lump-sum income.</div>'; return; }
+        container.innerHTML = bonusRows.map(row => `
+            <div class="p-4 border border-blue-100 rounded-xl bg-blue-50 relative">
+                <button type="button" onclick="removeBonusRow(${row.id})" class="absolute top-3 right-3 text-gray-300 hover:text-red-500 transition-colors" aria-label="Remove inflow"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg></button>
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 pr-6">
+                    <div><label class="text-[10px] font-bold text-gray-400 uppercase tracking-widest block mb-1">Amount (Rs)</label><input type="number" value="${row.amount}" min="0" onchange="updateBonusRow(${row.id},'amount',this.value)" class="w-full text-sm font-bold text-blue-900 border-b border-blue-200 py-1 bg-transparent focus:outline-none"></div>
+                    <div><label class="text-[10px] font-bold text-gray-400 uppercase tracking-widest block mb-1">Expected Month #</label><input type="number" value="${row.expected_month}" min="0" onchange="updateBonusRow(${row.id},'expected_month',this.value)" class="w-full text-sm font-bold text-blue-900 border-b border-blue-200 py-1 bg-transparent focus:outline-none"></div>
+                    <div><label class="text-[10px] font-bold text-gray-400 uppercase tracking-widest block mb-1">Source</label><select onchange="updateBonusRow(${row.id},'source',this.value)" class="w-full text-sm font-bold text-blue-900 border-b border-blue-200 py-1 bg-transparent focus:outline-none"><option value="bonus" ${row.source==='bonus'?'selected':''}>Annual Bonus</option><option value="esop" ${row.source==='esop'?'selected':''}>ESOP</option><option value="rsu" ${row.source==='rsu'?'selected':''}>RSU</option><option value="business" ${row.source==='business'?'selected':''}>Business</option><option value="family" ${row.source==='family'?'selected':''}>Family/Gift</option><option value="property_sale" ${row.source==='property_sale'?'selected':''}>Property Sale</option></select></div>
+                    <div><label class="text-[10px] font-bold text-gray-400 uppercase tracking-widest block mb-1">Reliability</label><select onchange="updateBonusRow(${row.id},'reliability',this.value)" class="w-full text-sm font-bold text-blue-900 border-b border-blue-200 py-1 bg-transparent focus:outline-none"><option value="confirmed" ${row.reliability==='confirmed'?'selected':''}>Confirmed (100%)</option><option value="likely" ${row.reliability==='likely'?'selected':''}>Likely (80%)</option><option value="uncertain" ${row.reliability==='uncertain'?'selected':''}>Uncertain (50%)</option></select></div>
+                </div>
+            </div>`).join('');
+    }
+    // ─── AI Advisor ───────────────────────────────────────────────────────────
+
+    let advisorHistory = [];
+    let advisorVisible = true;
+
+    function toggleAdvisor() {
+        const body = document.getElementById('advisor-body');
+        const btn = document.getElementById('advisor-toggle');
+        advisorVisible = !advisorVisible;
+        body.classList.toggle('hidden', !advisorVisible);
+        btn.textContent = advisorVisible ? 'Hide' : 'Show';
+    }
+    function renderAdvisorMessage(role, content) {
+        const msgs = document.getElementById('advisor-messages'); if (!msgs) return;
+        const isUser = role === 'user';
+        const div = document.createElement('div');
+        div.className = 'flex gap-3 ' + (isUser ? 'flex-row-reverse' : '');
+        const html = content.replace(/\*\*(.*?)\*\*/g,'<strong>$1</strong>').replace(/\n\n/g,'<br><br>').replace(/\n/g,'<br>');
+        div.innerHTML = '<div class="w-6 h-6 rounded-full flex-shrink-0 mt-0.5 flex items-center justify-center ' + (isUser?'bg-earth-300':'bg-forest-700') + '">' + (isUser?'<svg class="w-3 h-3 text-earth-800" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 9a3 3 0 100-6 3 3 0 000 6zm-7 9a7 7 0 1114 0H3z" clip-rule="evenodd"/></svg>':'<svg class="w-3 h-3 text-white" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-6-3a2 2 0 11-4 0 2 2 0 014 0zm-2 4a5 5 0 00-4.546 2.916A5.986 5.986 0 0010 16a5.986 5.986 0 004.546-2.084A5 5 0 0010 11z" clip-rule="evenodd"/></svg>') + '</div><div class="rounded-2xl ' + (isUser?'rounded-tr-none bg-forest-50 border border-forest-100':'rounded-tl-none bg-white border border-earth-200') + ' px-4 py-3 shadow-sm max-w-lg text-sm text-gray-700 leading-relaxed">' + html + '</div>';
+        msgs.appendChild(div);
+        msgs.scrollTop = msgs.scrollHeight;
+    }
+    function renderAdvisorSuggestions(suggestions) {
+        const el = document.getElementById('advisor-suggestions'); if (!el || !suggestions || !suggestions.length) return;
+        el.innerHTML = suggestions.map(q => '<button type="button" onclick="askAdvisor(' + JSON.stringify(q) + ')" class="text-xs font-medium text-forest-700 border border-forest-200 bg-forest-50 hover:bg-forest-100 px-3 py-1.5 rounded-full transition-colors">' + q + '</button>').join('');
+    }
+    function askAdvisor(question) { const input = document.getElementById('advisor-input'); if (input) input.value = question; sendAdvisoryMessage(); }
+    async function sendAdvisoryMessage() {
+        const input = document.getElementById('advisor-input');
+        const sendBtn = document.getElementById('advisor-send');
+        if (!input || !lastResult) return;
+        const question = input.value.trim(); if (!question) return;
+        input.value = '';
+        renderAdvisorMessage('user', question);
+        advisorHistory.push({ role: 'user', content: question });
+        if (sendBtn) sendBtn.disabled = true;
+        const msgs = document.getElementById('advisor-messages');
+        const typingId = 'typing-' + Date.now();
+        if (msgs) {
+            const typing = document.createElement('div'); typing.id = typingId; typing.className = 'flex gap-3';
+            typing.innerHTML = '<div class="w-6 h-6 rounded-full bg-forest-700 flex-shrink-0 mt-0.5 flex items-center justify-center"><svg class="w-3 h-3 text-white" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-6-3a2 2 0 11-4 0 2 2 0 014 0zm-2 4a5 5 0 00-4.546 2.916A5.986 5.986 0 0010 16a5.986 5.986 0 004.546-2.084A5 5 0 0010 11z" clip-rule="evenodd"/></svg></div><div class="rounded-2xl rounded-tl-none bg-white border border-earth-200 px-4 py-3 shadow-sm"><div class="flex gap-1 items-center h-4"><div class="w-1.5 h-1.5 bg-gray-400 rounded-full animate-bounce" style="animation-delay:0ms"></div><div class="w-1.5 h-1.5 bg-gray-400 rounded-full animate-bounce" style="animation-delay:150ms"></div><div class="w-1.5 h-1.5 bg-gray-400 rounded-full animate-bounce" style="animation-delay:300ms"></div></div></div>';
+            msgs.appendChild(typing); msgs.scrollTop = msgs.scrollHeight;
+        }
+        try {
+            const summary = { verdict: lastResult.verdict, score: lastResult.score, total_cost: lastResult.total_cost, cost_breakdown: lastResult.cost_breakdown, loan_summary: lastResult.loan_summary, layer1: lastResult.layer1, layer2: lastResult.layer2, layer5: lastResult.layer5, recommendations_ranked: (lastResult.recommendations_ranked||[]).slice(0,5), stress_scenarios: lastResult.stress_scenarios, tax_benefits: lastResult.tax_benefits, tax_note: lastResult.tax_note, rent_overlap_danger: lastResult.rent_overlap_danger, savings_after_purchase: lastResult.savings_after_purchase, can_proceed_if: lastResult.can_proceed_if, hard_gates: lastResult.hard_gates, verdict_explanation: lastResult.verdict_explanation };
+            const resp = await fetch('/api/v1/evaluate/advise', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ result_summary: summary, history: advisorHistory.slice(-6), question }) });
+            const data = await resp.json();
+            document.getElementById(typingId) && document.getElementById(typingId).remove();
+            if (!resp.ok) { renderAdvisorMessage('assistant', 'Sorry, I had trouble answering that. Please try again.'); }
+            else { renderAdvisorMessage('assistant', data.answer); advisorHistory.push({ role: 'assistant', content: data.answer }); renderAdvisorSuggestions(data.suggested_questions); }
+        } catch { document.getElementById(typingId) && document.getElementById(typingId).remove(); renderAdvisorMessage('assistant', 'Network error. Please check your connection and try again.'); }
+        finally { if (sendBtn) sendBtn.disabled = false; }
+    }
+    function initAdvisor(result) {
+        const verdict = result.verdict || ''; const score = result.score || 0;
+        let opening = verdict.includes('Good') ? 'Your plan looks solid — verdict is **Good to Go** (score: ' + score.toFixed(0) + '/100). Ask me anything about your EMI, buffer, tax benefits, or stress scenarios.' : verdict.includes('Think') ? 'Your verdict is **Think Carefully** (score: ' + score.toFixed(0) + '/100). There are conditions you need to meet before proceeding. Ask me what to fix first.' : 'Your verdict is **Reconsider** (score: ' + score.toFixed(0) + '/100). There are structural issues to resolve. Ask me what changes would make this viable.';
+        const msgs = document.getElementById('advisor-messages'); if (msgs) msgs.innerHTML = '';
+        renderAdvisorMessage('assistant', opening);
+        const ls = result.loan_summary || {}; const suggestions = [];
+        if (verdict.includes('Reconsider') || verdict.includes('Think')) suggestions.push('What should I do to improve my verdict?');
+        suggestions.push('What is my true total cost including all charges?');
+        if ((ls.emergency_buffer_remaining_months||0) < 6) suggestions.push('How can I improve my emergency buffer?');
+        else suggestions.push('What happens if interest rates rise by 2%?');
+        renderAdvisorSuggestions(suggestions);
+    }
+    // ─── Compare Mode ────────────────────────────────────────────────────────
+
+    let compareResultA = null;
+    let compareResultB = null;
+
+    function openCompare() {
+        if (lastPayload) {
+            const pd = lastPayload.property_details || {}; const ld = lastPayload.loan_details || {}; const fc = lastPayload.financial_context || {}; const td = lastPayload.timeline_details || {};
+            const sv = (id, val) => { const el = document.getElementById(id); if (el && val !== undefined && val !== null) el.value = val; };
+            sv('cmp-a-price', pd.base_price); sv('cmp-a-loan', ld.loan_amount||0); sv('cmp-a-months', td.possession_in_months||24); sv('cmp-a-other', pd.other_charges||0); sv('cmp-a-reg', pd.registration_fee||40000);
+            sv('cmp-salary', fc.monthly_salary); sv('cmp-savings', fc.liquid_savings); sv('cmp-rate', ld.interest_rate||8.5); sv('cmp-tenure', ld.tenure_years||15); sv('cmp-rent', fc.current_monthly_rent||0); sv('cmp-living', fc.monthly_living_expenses_percent||35); sv('cmp-stamp', pd.stamp_duty_rate||6);
+            const typeEl = document.getElementById('cmp-a-type'); if (typeEl && pd.property_type) typeEl.value = pd.property_type;
+            const intEl = document.getElementById('cmp-interiors'); if (intEl && pd.interiors_mode) intEl.value = pd.interiors_mode;
+        }
+        document.getElementById('compare-overlay').classList.remove('hidden');
+        document.body.style.overflow = 'hidden';
+    }
+    function closeCompare() { document.getElementById('compare-overlay').classList.add('hidden'); document.body.style.overflow = ''; }
+
+    function _buildCompareRequest(side) {
+        const g = id => { const el = document.getElementById(id); return el ? el.value : ''; };
+        const salary = parseFloat(g('cmp-salary'))||150000; const savings = parseFloat(g('cmp-savings'))||2500000;
+        const rate = parseFloat(g('cmp-rate'))||8.5; const tenure = parseInt(g('cmp-tenure'))||15;
+        const rent = parseFloat(g('cmp-rent'))||0; const living = parseFloat(g('cmp-living'))||35;
+        const stamp = parseFloat(g('cmp-stamp'))||6; const interiors = g('cmp-interiors')||'moderate';
+        const price = parseFloat(g('cmp-' + side + '-price'))||10000000; const loan = parseFloat(g('cmp-' + side + '-loan'))||8000000;
+        const months = parseInt(g('cmp-' + side + '-months'))||0; const other = parseFloat(g('cmp-' + side + '-other'))||0;
+        const reg = parseFloat(g('cmp-' + side + '-reg'))||40000; const propType = g('cmp-' + side + '-type')||'under_construction';
+        const isRTM = propType === 'ready_to_move';
+        return { property_details: { base_price: price, property_type: propType, other_charges: other, stamp_duty_rate: stamp, registration_fee: reg, gst_property_rate: isRTM?0:5, interiors_mode: interiors, purpose: 'self_use' }, financial_context: { monthly_salary: salary, other_monthly_income: 0, liquid_savings: savings, monthly_living_expenses_percent: living, current_monthly_rent: rent, rent_after_possession: 'stops', rent_overlap_months: 2, emergency_buffer_months: '3-6 months', user_age: 30, num_dependents: 0, income_stability: 'stable', salary_growth_percent: 0, tax_regime: 'old', tax_slab_percent: 30, existing_emi_list: [], bonus_events: [] }, loan_details: { take_loan: loan>0, loan_amount: loan||null, interest_rate: rate, tenure_years: tenure, tranche_mode: isRTM?'manual':'milestone', pre_emi_mode: !isRTM }, payment_journey: { steps: [{ step_type: 'Token', funding_source: 'Self', value_type: '% of Property Price', percent: 10, timing_months: 0 }, { step_type: 'Stamp Duty + Registration', funding_source: 'Self', value_type: 'Fixed Amount', amount: price*stamp/100+reg, timing_months: isRTM?0:3 }] }, timeline_details: { possession_in_months: isRTM?0:Math.max(1,months), possession_month: 6, possession_year: 2027, possession_delay_months: 0, interiors_months_after_possession: 2 }, output_tier: 'paid' };
+    }
+
+    async function runComparison() {
+        const btn = document.getElementById('compare-run-btn');
+        btn.disabled = true; btn.innerHTML = '<svg class="animate-spin w-4 h-4 mr-2" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z"></path></svg> Running...';
+        document.getElementById('compare-results').classList.add('hidden');
+        try {
+            const resp = await fetch('/api/v1/evaluate/compare', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ property_a: _buildCompareRequest('a'), property_b: _buildCompareRequest('b') }) });
+            const data = await resp.json();
+            if (!resp.ok) { alert(data.detail || 'Comparison failed.'); return; }
+            compareResultA = data.property_a; compareResultB = data.property_b;
+            _renderCompareResults(data);
+        } catch { alert('Network error during comparison.'); }
+        finally { btn.disabled = false; btn.innerHTML = '<svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg> Run Comparison'; }
+    }
+
+    function _renderCompareResults(data) {
+        const ra = data.property_a; const rb = data.property_b; const cmp = data.comparison;
+        const nameA = document.getElementById('cmp-a-name').value || 'Property A';
+        const nameB = document.getElementById('cmp-b-name').value || 'Property B';
+        document.getElementById('cmp-a-label-header').textContent = nameA;
+        document.getElementById('cmp-b-label-header').textContent = nameB;
+        const fi2 = typeof fmtINR === 'function' ? fmtINR : v => 'Rs' + Number(v).toLocaleString('en-IN');
+        const fmt2 = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 });
+        const vBg = v => v==='Good to Go'?'bg-forest-50 border-forest-300 text-forest-900':v==='Think Carefully'?'bg-amber-50 border-amber-300 text-amber-900':'bg-red-50 border-red-300 text-red-900';
+        const vIcon = v => v==='Good to Go'?'✅':v==='Think Carefully'?'⚠️':'❌';
+        const safer = cmp.safer_property;
+        const winnerName = safer==='A'?nameA:safer==='B'?nameB:null;
+        const winnerColor = safer==='A'?'bg-blue-50 border-blue-200':safer==='B'?'bg-purple-50 border-purple-200':'bg-earth-50 border-earth-200';
+        const winnerDot = safer==='A'?'bg-blue-500':safer==='B'?'bg-purple-500':'bg-gray-400';
+        document.getElementById('compare-winner-banner').innerHTML = '<div class="flex items-center justify-center gap-3"><span class="w-4 h-4 rounded-full ' + winnerDot + ' inline-block"></span><p class="text-lg font-bold text-forest-900 serif-heading">' + (winnerName ? '<strong>' + winnerName + '</strong> is the safer choice for your financial profile' : 'Both properties show similar safety profiles') + '</p></div><p class="text-xs text-gray-500 mt-2">Based on worst-phase stress ratio, emergency buffer, and verdict — not price alone.</p>';
+        document.getElementById('compare-winner-banner').className = 'card p-6 text-center border-2 ' + winnerColor;
+        const mt = cmp.metric_table || {};
+        const wClass = w => w==='A'?'font-black text-blue-700':w==='B'?'font-black text-purple-700':'text-gray-700';
+        const wBadge = w => w==='A'?'<span class="ml-1 text-[10px] font-bold bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded">Better</span>':w==='B'?'<span class="ml-1 text-[10px] font-bold bg-purple-100 text-purple-700 px-1.5 py-0.5 rounded">Better</span>':'';
+        const rows = Object.entries(mt).map(([k,m]) => '<div class="grid grid-cols-4 gap-4 px-6 py-3 hover:bg-earth-50 transition-colors"><div><p class="text-xs font-semibold text-gray-700">' + (m.label||k) + '</p>' + (m.note?'<p class="text-[10px] text-gray-400 mt-0.5">'+m.note+'</p>':'') + '</div><div class="text-sm ' + wClass(m.winner==='A'?'A':'') + ' text-center">' + m.a + wBadge(m.winner==='A'?'A':'') + '</div><div class="text-sm ' + wClass(m.winner==='B'?'B':'') + ' text-center">' + m.b + wBadge(m.winner==='B'?'B':'') + '</div><div class="text-center">' + (m.winner==='A'?'<span class="w-5 h-5 rounded-full bg-blue-500 inline-flex items-center justify-center"><svg class="w-3 h-3 text-white" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd"/></svg></span>':m.winner==='B'?'<span class="w-5 h-5 rounded-full bg-purple-500 inline-flex items-center justify-center"><svg class="w-3 h-3 text-white" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd"/></svg></span>':'<span class="text-gray-300 text-xs">-</span>') + '</div></div>').join('');
+        document.getElementById('compare-metric-table').innerHTML = '<div class="grid grid-cols-4 gap-4 px-6 py-2 bg-earth-50 border-b border-earth-200 text-[10px] font-bold text-gray-400 uppercase tracking-widest"><div>Metric</div><div class="text-center flex items-center justify-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-blue-500 inline-block"></span>' + nameA + '</div><div class="text-center flex items-center justify-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-purple-500 inline-block"></span>' + nameB + '</div><div class="text-center">Winner</div></div>' + rows;
+        document.getElementById('compare-diffs').innerHTML = (cmp.key_differences||[]).map(d => '<li class="flex items-start gap-3 text-sm text-gray-700"><svg class="w-4 h-4 text-forest-600 flex-shrink-0 mt-0.5" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd"/></svg>' + d + '</li>').join('');
+        const vc = (r, name, side) => { const l1r=r.layer1||{}; const l2r=r.layer2||{}; const lsr=r.loan_summary||{}; const dc=side==='a'?'bg-blue-500':'bg-purple-500'; const bc=side==='a'?'border-blue-200':'border-purple-200'; return '<div class="flex items-center gap-3 mb-4"><span class="w-4 h-4 rounded-full ' + dc + ' flex-shrink-0"></span><h3 class="font-bold text-forest-900 serif-heading">' + name + '</h3></div><div class="p-4 rounded-xl border ' + bc + ' ' + vBg(r.verdict) + ' text-center mb-4"><div class="text-3xl mb-1">' + vIcon(r.verdict) + '</div><p class="font-black text-lg">' + r.verdict + '</p><p class="text-xs mt-1 opacity-70">Score: ' + (r.score||0).toFixed(0) + '/100</p></div><div class="space-y-2 text-sm"><div class="flex justify-between"><span class="text-gray-500">True Total Cost</span><span class="font-bold">' + fi2(r.total_cost||0) + '</span></div><div class="flex justify-between"><span class="text-gray-500">Full EMI</span><span class="font-bold">' + fi2(lsr.emi||0) + '/mo</span></div><div class="flex justify-between"><span class="text-gray-500">FOIR</span><span class="font-bold">' + (lsr.foir||0).toFixed(1) + '%</span></div><div class="flex justify-between"><span class="text-gray-500">Worst Surplus</span><span class="font-bold ' + ((r.worst_surplus||0)<0?'text-red-600':'') + '">' + fi2(r.worst_surplus||0) + '/mo</span></div><div class="flex justify-between"><span class="text-gray-500">Buffer at Worst</span><span class="font-bold ' + ((lsr.emergency_buffer_remaining_months||0)<3?'text-red-600':'') + '">' + (lsr.emergency_buffer_remaining_months||0).toFixed(1) + ' months</span></div></div><p class="text-xs text-gray-500 mt-4 leading-relaxed">' + (l1r.one_line_reason||r.verdict_explanation||'') + '</p>'; };
+        document.getElementById('cmp-a-verdict-card').innerHTML = vc(ra, nameA, 'a');
+        document.getElementById('cmp-b-verdict-card').innerHTML = vc(rb, nameB, 'b');
+        document.getElementById('compare-results').classList.remove('hidden');
+        document.getElementById('compare-results').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    function loadPropertyIntoForm(side) {
+        const g = id => { const el = document.getElementById(id); return el ? el.value : ''; };
+        const s = (name, val) => { const el = document.getElementsByName(name)[0]; if (el) el.value = val; };
+        s('base_price', g('cmp-' + side + '-price')); s('loan_amount', g('cmp-' + side + '-loan')); s('possession_in_months', g('cmp-' + side + '-months')); s('other_charges', g('cmp-' + side + '-other')); s('registration_fee', g('cmp-' + side + '-reg'));
+        s('monthly_salary', g('cmp-salary')); s('liquid_savings', g('cmp-savings')); s('interest_rate', g('cmp-rate')); s('tenure_years', g('cmp-tenure')); s('current_monthly_rent', g('cmp-rent')); s('monthly_living_expenses_percent', g('cmp-living')); s('stamp_duty_rate', g('cmp-stamp'));
+        const typeEl = document.getElementById('property_type_select'); if (typeEl) { typeEl.value = g('cmp-' + side + '-type'); onPropertyTypeChange(); }
+        const intEl = document.getElementsByName('interiors_mode')[0]; if (intEl) intEl.value = g('cmp-interiors');
+        closeCompare();
+        document.getElementById('step-' + currentStep).classList.add('hidden'); document.getElementById('pill-' + currentStep).classList.remove('active');
+        currentStep = 1; document.getElementById('step-1').classList.remove('hidden'); document.getElementById('pill-1').classList.add('active');
+        updateWizardUI(); submitBtn.classList.add('hidden'); nextBtn.classList.remove('hidden');
+    }
+
     // ─── Page init ───────────────────────────────────────────────────────────
     const rentSelect = document.getElementById('rent_after_possession');
     if (rentSelect) rentSelect.addEventListener('change', updateRentAfterPossessionUI);
@@ -1273,5 +2388,10 @@
     const possInp = document.getElementsByName('possession_in_months')[0];
     if (possInp) possInp.addEventListener('input', () => { updateMilestoneTrancheUI(); updateTimelinePreview(); });
     renderPaymentSteps();
+    renderEmiRows();
+    renderBonusRows();
+    updateSavesBadge();
+    checkAutoResume();
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeShareModal(); closeSidebar(); closeCompare(); } });
 </script>
 {% endblock %}
