@@ -644,12 +644,22 @@
         <div id="step-5" class="step-container hidden">
             <div class="card p-8 sm:p-12">
                 <h2 class="text-3xl font-bold text-forest-900 mb-8 serif-heading">Timeline</h2>
+
+                <!-- Auto-calculated possession date banner -->
+                <div id="auto-possession-banner" class="mb-8 p-4 bg-forest-50 border border-forest-200 rounded-xl flex items-start gap-3">
+                    <svg class="w-5 h-5 text-forest-600 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                    <div>
+                        <p class="text-sm text-forest-800 font-semibold">Possession date auto-calculated from Target Completion</p>
+                        <p class="text-xs text-forest-600 mt-1" id="auto-possession-text">Based on your target completion of 24 months from today.</p>
+                    </div>
+                </div>
+
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-8 mb-12">
                     <input type="hidden" name="possession_delay_months" value="0">
                     <input type="hidden" name="interiors_months_after_possession" value="2">
                     <div>
                         <label class="input-label">Expected Possession Month</label>
-                        <select name="possession_month" class="input-field">
+                        <select name="possession_month" id="possession_month_select" class="input-field">
                             <option value="1">January</option>
                             <option value="2">February</option>
                             <option value="3">March</option>
@@ -663,10 +673,32 @@
                             <option value="11">November</option>
                             <option value="12">December</option>
                         </select>
+                        <p class="text-xs text-gray-400 mt-1">Auto-set from target completion. Override if needed.</p>
                     </div>
                     <div>
                         <label class="input-label">Expected Possession Year</label>
-                        <input type="number" name="possession_year" value="2027" class="input-field">
+                        <input type="number" name="possession_year" id="possession_year_input" value="2027" class="input-field">
+                        <p class="text-xs text-gray-400 mt-1">Auto-set from target completion. Override if needed.</p>
+                    </div>
+                </div>
+
+                <!-- Live computed insights -->
+                <div id="timeline-computed-insights" class="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-8">
+                    <div class="p-4 bg-earth-50 rounded-xl border border-earth-100 text-center">
+                        <p class="text-[10px] font-bold text-earth-800 uppercase tracking-widest mb-1">Total Cost</p>
+                        <p class="text-lg font-black text-forest-900" id="insight-total-cost">—</p>
+                    </div>
+                    <div class="p-4 bg-earth-50 rounded-xl border border-earth-100 text-center">
+                        <p class="text-[10px] font-bold text-earth-800 uppercase tracking-widest mb-1">Est. EMI</p>
+                        <p class="text-lg font-black text-forest-900" id="insight-emi">—</p>
+                    </div>
+                    <div class="p-4 bg-earth-50 rounded-xl border border-earth-100 text-center">
+                        <p class="text-[10px] font-bold text-earth-800 uppercase tracking-widest mb-1">FOIR</p>
+                        <p class="text-lg font-black text-forest-900" id="insight-foir">—</p>
+                    </div>
+                    <div class="p-4 bg-earth-50 rounded-xl border border-earth-100 text-center">
+                        <p class="text-[10px] font-bold text-earth-800 uppercase tracking-widest mb-1">Max Tenure</p>
+                        <p class="text-lg font-black text-forest-900" id="insight-max-tenure">—</p>
                     </div>
                 </div>
 
@@ -907,6 +939,7 @@
         updateMilestoneTrancheUI();
         renderPaymentSteps();
         updateTimelinePreview();
+        autoCalculateDependents();
     }
 
     function updateTrancheUI() {
@@ -2454,6 +2487,106 @@
         updateWizardUI(); submitBtn.classList.add('hidden'); nextBtn.classList.remove('hidden');
     }
 
+    // ─── Auto-Calculate Dependent Parameters ─────────────────────────────────
+    // Runs whenever a source field changes. Computes derived values so the user
+    // doesn't have to manually calculate them.
+
+    function autoCalculateDependents() {
+        const _val = name => { const el = document.getElementsByName(name)[0]; return el ? el.value : ''; };
+        const _num = name => parseFloat(_val(name)) || 0;
+
+        // ── 1. Possession Month/Year from Target Completion ──────────────────
+        const possMonths = parseInt(_val('possession_in_months')) || 0;
+        const now = new Date();
+        if (possMonths > 0) {
+            const possDate = new Date(now.getFullYear(), now.getMonth() + possMonths, 1);
+            const possMonthSelect = document.getElementById('possession_month_select');
+            const possYearInput = document.getElementById('possession_year_input');
+            if (possMonthSelect) possMonthSelect.value = possDate.getMonth() + 1;
+            if (possYearInput) possYearInput.value = possDate.getFullYear();
+            const banner = document.getElementById('auto-possession-text');
+            if (banner) {
+                const monthNames = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+                banner.textContent = `Based on ${possMonths} months from today → ${monthNames[possDate.getMonth()]} ${possDate.getFullYear()}`;
+            }
+        } else {
+            // RTM: possession is now
+            const possMonthSelect = document.getElementById('possession_month_select');
+            const possYearInput = document.getElementById('possession_year_input');
+            if (possMonthSelect) possMonthSelect.value = now.getMonth() + 1;
+            if (possYearInput) possYearInput.value = now.getFullYear();
+            const banner = document.getElementById('auto-possession-text');
+            if (banner) banner.textContent = 'Ready-to-move: possession is immediate.';
+        }
+
+        // ── 2. Total Cost Preview ────────────────────────────────────────────
+        const basePrice = _num('base_price');
+        const otherCharges = _num('other_charges');
+        const stampRate = _num('stamp_duty_rate');
+        const regFee = _num('registration_fee');
+        const gstRate = _val('property_type') === 'under_construction' ? _num('gst_property_rate') : 0;
+        const interiorsMode = _val('interiors_mode');
+        const interiorsPct = { none: 0, basic: 0.04, moderate: 0.065, premium: 0.10 }[interiorsMode] || 0;
+        const interiors = basePrice * interiorsPct;
+        const gst = basePrice * (gstRate / 100);
+        const stamp = basePrice * (stampRate / 100);
+        const tds = basePrice > 5000000 ? basePrice * 0.01 : 0;
+        const totalCost = basePrice + gst + otherCharges + stamp + regFee + interiors + tds;
+
+        const elTotalCost = document.getElementById('insight-total-cost');
+        if (elTotalCost) elTotalCost.textContent = typeof fmtINR === 'function' ? fmtINR(totalCost) : `₹${Math.round(totalCost).toLocaleString('en-IN')}`;
+
+        // ── 3. EMI Estimate ──────────────────────────────────────────────────
+        const takeLoan = _val('take_loan') === 'true';
+        const loanAmt = _num('loan_amount');
+        const rate = _num('interest_rate');
+        const tenure = parseInt(_val('tenure_years')) || 15;
+        let emi = 0;
+        if (takeLoan && loanAmt > 0 && rate > 0 && tenure > 0) {
+            const r = rate / 12 / 100;
+            const n = tenure * 12;
+            emi = loanAmt * r * Math.pow(1 + r, n) / (Math.pow(1 + r, n) - 1);
+        }
+        const elEmi = document.getElementById('insight-emi');
+        if (elEmi) elEmi.textContent = emi > 0 ? (typeof fmtINR === 'function' ? fmtINR(Math.round(emi)) + '/mo' : `₹${Math.round(emi).toLocaleString('en-IN')}/mo`) : '—';
+
+        // ── 4. FOIR Preview ──────────────────────────────────────────────────
+        const salary = _num('monthly_salary');
+        const otherIncome = _num('other_monthly_income');
+        const totalIncome = salary + otherIncome;
+        const existingEmis = emiRows.reduce((sum, r) => sum + (r.amount || 0), 0);
+        const foir = totalIncome > 0 ? ((emi + existingEmis) / totalIncome * 100) : 0;
+        const elFoir = document.getElementById('insight-foir');
+        if (elFoir) {
+            elFoir.textContent = foir > 0 ? `${foir.toFixed(1)}%` : '—';
+            elFoir.className = `text-lg font-black ${foir > 55 ? 'text-red-700' : foir > 45 ? 'text-amber-700' : 'text-forest-900'}`;
+        }
+
+        // ── 5. Max Tenure from Age ───────────────────────────────────────────
+        const age = parseInt(_val('user_age')) || 30;
+        const maxTenure = Math.max(5, Math.min(30, 60 - age)); // Retire at 60
+        const elMaxTenure = document.getElementById('insight-max-tenure');
+        if (elMaxTenure) {
+            elMaxTenure.textContent = `${maxTenure} yrs`;
+            // Warn if current tenure exceeds max
+            if (tenure > maxTenure) {
+                elMaxTenure.className = 'text-lg font-black text-red-700';
+                elMaxTenure.title = `Current tenure (${tenure}yr) exceeds max (${maxTenure}yr based on age ${age})`;
+            } else {
+                elMaxTenure.className = 'text-lg font-black text-forest-900';
+                elMaxTenure.title = `Based on retirement at 60, age ${age}`;
+            }
+        }
+
+        // ── 6. Stamp Duty amount in payment steps (auto-update if step exists) ─
+        const stampTotal = stamp + regFee;
+        paymentSteps.forEach(s => {
+            if (s.type === 'Stamp Duty + Registration' && s.valueType === 'Fixed Amount') {
+                s.amount = stampTotal;
+            }
+        });
+    }
+
     // ─── Page init ───────────────────────────────────────────────────────────
     const rentSelect = document.getElementById('rent_after_possession');
     if (rentSelect) rentSelect.addEventListener('change', updateRentAfterPossessionUI);
@@ -2463,16 +2596,27 @@
     updatePossessionUI();
     updateMilestoneTrancheUI();
     const loanAmtInp = document.getElementsByName('loan_amount')[0];
-    if (loanAmtInp) loanAmtInp.addEventListener('input', updateMilestoneTrancheUI);
+    if (loanAmtInp) loanAmtInp.addEventListener('input', () => { updateMilestoneTrancheUI(); autoCalculateDependents(); });
     const trancheModeInp = document.getElementsByName('tranche_mode')[0];
     if (trancheModeInp) trancheModeInp.addEventListener('change', () => { updateMilestoneTrancheUI(); });
     const possInp = document.getElementsByName('possession_in_months')[0];
-    if (possInp) possInp.addEventListener('input', () => { updateMilestoneTrancheUI(); updateTimelinePreview(); });
+    if (possInp) possInp.addEventListener('input', () => { updateMilestoneTrancheUI(); updateTimelinePreview(); autoCalculateDependents(); });
+
+    // Wire autoCalculateDependents to all source fields
+    ['base_price', 'other_charges', 'stamp_duty_rate', 'registration_fee', 'gst_property_rate',
+     'monthly_salary', 'other_monthly_income', 'interest_rate', 'tenure_years', 'user_age',
+     'interiors_mode', 'loan_amount'].forEach(name => {
+        const el = document.getElementsByName(name)[0];
+        if (el) el.addEventListener('input', autoCalculateDependents);
+        if (el) el.addEventListener('change', autoCalculateDependents);
+    });
+
     renderPaymentSteps();
     renderEmiRows();
     renderBonusRows();
     updateSavesBadge();
     checkAutoResume();
+    autoCalculateDependents(); // Initial calculation on page load
     document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeShareModal(); closeSidebar(); closeCompare(); } });
 </script>
 {% endblock %}
