@@ -141,6 +141,9 @@ class PropertyDetails(BaseModel):
     post_possession_property_tax_monthly: float     = Field(0.0, description="Property tax spread monthly (₹ or paise int)")
     purpose: str                                    = Field("self_use", description="self_use | investment | upgrade | second_home | family | rental_income | emotional")
     expected_price_appreciation_percent: float      = Field(5.0, description="Expected annual property price appreciation %")
+    # TDS under Section 194-IA: buyer must deduct 1% on properties > ₹50L
+    include_tds: bool                               = Field(True, description="Include TDS (1% of base price) in cost calculation. Mandatory for properties > ₹50L.")
+    tds_rate_percent: float                         = Field(1.0, description="TDS rate under Section 194-IA (%)")
 
     @field_validator("base_price", "other_charges", "registration_fee",
                      "interiors_custom_amount", "post_possession_maintenance_monthly",
@@ -222,6 +225,11 @@ class FinancialContext(BaseModel):
     income_shock_custom_percent: float  = Field(0.0)
     income_shock_custom_months: int     = Field(0)
 
+    # ── Living expense inflation ──────────────────────────────────────────────
+    living_expense_inflation_percent: float = Field(6.0,
+        description="Annual inflation rate on living expenses (%). Default 6%. "
+                    "Applied monthly in the simulation so expenses grow realistically over time.")
+
     @field_validator("monthly_salary", "other_monthly_income", "spouse_income",
                      "existing_emis", "liquid_savings", "current_actual_monthly_expense",
                      "current_monthly_rent", "rent_reduces_to",
@@ -242,16 +250,35 @@ class LoanDetails(BaseModel):
     Home loan parameters.
     Stress rate fields drive automatic multi-scenario runs in the stress engine.
 
-    Monetary fields accept either rupees (float) or paise (int, divisible by 100, ≥10000).
+    Bank-type tranche configuration:
+      Different banks disburse loans in different numbers of tranches.
+      Nationalised banks (SBI, PNB, BOB) typically use 6 tranches.
+      Private banks (HDFC, ICICI, Axis) may use 4-5 tranches.
+      HFCs (LIC HFL, Bajaj, PNB Housing) often use 5-7 tranches.
+      The tranche_count and bank_type fields control this.
     """
     take_loan: bool             = True
     interest_rate: float        = Field(8.5, description="Base home loan interest rate %")
     tenure_years: int           = Field(15, description="Loan tenure in years (1–30)")
-    loan_amount: Optional[float]= Field(None, description="Explicit loan amount override (₹ or paise int)")
+    loan_amount: Optional[float]= Field(None, description="Explicit loan amount override (₹)")
     tranche_mode: str           = Field("manual", description="milestone | manual")
     pre_emi_mode: bool          = Field(True)
     stress_rate_increase_1: float = Field(1.0)
     stress_rate_increase_2: float = Field(2.0)
+
+    # Bank-type tranche configuration
+    bank_type: str              = Field("nationalised",
+        description="nationalised | private | hfc | custom. "
+                    "Controls default tranche schedule when tranche_mode='milestone'. "
+                    "nationalised=SBI/PNB/BOB (6 tranches), "
+                    "private=HDFC/ICICI/Axis (4 tranches), "
+                    "hfc=LIC HFL/Bajaj/PNB Housing (5 tranches), "
+                    "custom=use tranche_count + custom_tranche_percentages.")
+    tranche_count: Optional[int] = Field(None,
+        description="Number of tranches (overrides bank_type default). Range: 3–10.")
+    custom_tranche_percentages: Optional[list] = Field(None,
+        description="Custom tranche percentages as a list (e.g. [20, 20, 20, 20, 20]). "
+                    "Must sum to 100. Used only when bank_type='custom' or tranche_count is set.")
 
     @field_validator("loan_amount", mode="before")
     @classmethod

@@ -565,6 +565,21 @@
                                 <option value="manual">Manual (I will add Loan steps in Payment Journey)</option>
                             </select>
                         </div>
+                        <div id="bank-type-wrap" class="md:col-span-2">
+                            <label class="input-label">Bank / Lender Type</label>
+                            <select name="bank_type" class="input-field" id="bank_type_select" onchange="updateMilestoneTrancheUI()">
+                                <option value="nationalised" selected>Nationalised Bank (SBI, PNB, BOB, Canara) — 6 tranches</option>
+                                <option value="private">Private Bank (HDFC, ICICI, Axis, Kotak) — 4 tranches</option>
+                                <option value="hfc">Housing Finance Co (LIC HFL, Bajaj, PNB Housing) — 5 tranches</option>
+                                <option value="custom">Custom (specify number of tranches)</option>
+                            </select>
+                            <p class="text-xs text-gray-500 mt-2">Different lenders disburse in different numbers of tranches. This affects pre-EMI build-up timing.</p>
+                        </div>
+                        <div id="custom-tranche-count-wrap" class="hidden">
+                            <label class="input-label">Number of Tranches</label>
+                            <input type="number" name="tranche_count" id="tranche_count_input" value="6" min="3" max="10" class="input-field" onchange="updateMilestoneTrancheUI()">
+                            <p class="text-xs text-gray-500 mt-2">Loan will be evenly distributed across this many tranches (3–10).</p>
+                        </div>
                         <div class="md:col-span-2">
                             <label class="input-label">Desired Loan Amount (₹)</label>
                             <input type="number" name="loan_amount" value="10000000" class="input-field">
@@ -629,12 +644,22 @@
         <div id="step-5" class="step-container hidden">
             <div class="card p-8 sm:p-12">
                 <h2 class="text-3xl font-bold text-forest-900 mb-8 serif-heading">Timeline</h2>
+
+                <!-- Auto-calculated possession date banner -->
+                <div id="auto-possession-banner" class="mb-8 p-4 bg-forest-50 border border-forest-200 rounded-xl flex items-start gap-3">
+                    <svg class="w-5 h-5 text-forest-600 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                    <div>
+                        <p class="text-sm text-forest-800 font-semibold">Possession date auto-calculated from Target Completion</p>
+                        <p class="text-xs text-forest-600 mt-1" id="auto-possession-text">Based on your target completion of 24 months from today.</p>
+                    </div>
+                </div>
+
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-8 mb-12">
                     <input type="hidden" name="possession_delay_months" value="0">
                     <input type="hidden" name="interiors_months_after_possession" value="2">
                     <div>
                         <label class="input-label">Expected Possession Month</label>
-                        <select name="possession_month" class="input-field">
+                        <select name="possession_month" id="possession_month_select" class="input-field">
                             <option value="1">January</option>
                             <option value="2">February</option>
                             <option value="3">March</option>
@@ -648,10 +673,32 @@
                             <option value="11">November</option>
                             <option value="12">December</option>
                         </select>
+                        <p class="text-xs text-gray-400 mt-1">Auto-set from target completion. Override if needed.</p>
                     </div>
                     <div>
                         <label class="input-label">Expected Possession Year</label>
-                        <input type="number" name="possession_year" value="2027" class="input-field">
+                        <input type="number" name="possession_year" id="possession_year_input" value="2027" class="input-field">
+                        <p class="text-xs text-gray-400 mt-1">Auto-set from target completion. Override if needed.</p>
+                    </div>
+                </div>
+
+                <!-- Live computed insights -->
+                <div id="timeline-computed-insights" class="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-8">
+                    <div class="p-4 bg-earth-50 rounded-xl border border-earth-100 text-center">
+                        <p class="text-[10px] font-bold text-earth-800 uppercase tracking-widest mb-1">Total Cost</p>
+                        <p class="text-lg font-black text-forest-900" id="insight-total-cost">—</p>
+                    </div>
+                    <div class="p-4 bg-earth-50 rounded-xl border border-earth-100 text-center">
+                        <p class="text-[10px] font-bold text-earth-800 uppercase tracking-widest mb-1">Est. EMI</p>
+                        <p class="text-lg font-black text-forest-900" id="insight-emi">—</p>
+                    </div>
+                    <div class="p-4 bg-earth-50 rounded-xl border border-earth-100 text-center">
+                        <p class="text-[10px] font-bold text-earth-800 uppercase tracking-widest mb-1">FOIR</p>
+                        <p class="text-lg font-black text-forest-900" id="insight-foir">—</p>
+                    </div>
+                    <div class="p-4 bg-earth-50 rounded-xl border border-earth-100 text-center">
+                        <p class="text-[10px] font-bold text-earth-800 uppercase tracking-widest mb-1">Max Tenure</p>
+                        <p class="text-lg font-black text-forest-900" id="insight-max-tenure">—</p>
                     </div>
                 </div>
 
@@ -774,25 +821,81 @@
         }
     }
 
+    // Bank-type tranche schedules (mirrors backend _BANK_TRANCHE_SCHEDULES)
+    const BANK_SCHEDULES = {
+        nationalised: [
+            { label: 'Booking / Agreement',    timingPct: 0.00, pct: 10 },
+            { label: 'Foundation',             timingPct: 0.17, pct: 15 },
+            { label: 'Plinth Level',           timingPct: 0.33, pct: 15 },
+            { label: 'Slab / Roof',            timingPct: 0.50, pct: 20 },
+            { label: 'Brickwork / Plaster',    timingPct: 0.67, pct: 20 },
+            { label: 'Finishing / Possession', timingPct: 1.00, pct: 20 },
+        ],
+        private: [
+            { label: 'Booking / Agreement',    timingPct: 0.00, pct: 15 },
+            { label: 'Structure Complete',     timingPct: 0.40, pct: 30 },
+            { label: 'Finishing Stage',        timingPct: 0.70, pct: 30 },
+            { label: 'Possession',             timingPct: 1.00, pct: 25 },
+        ],
+        hfc: [
+            { label: 'Booking / Agreement',    timingPct: 0.00, pct: 10 },
+            { label: 'Foundation',             timingPct: 0.20, pct: 20 },
+            { label: 'Slab / Roof',            timingPct: 0.45, pct: 25 },
+            { label: 'Finishing Stage',        timingPct: 0.70, pct: 25 },
+            { label: 'Possession',             timingPct: 1.00, pct: 20 },
+        ],
+    };
+
     function milestoneSchedule(possessionMonths) {
         const m = Math.max(1, parseInt(possessionMonths || '24'));
-        return [
-            { label: 'Booking / Agreement', month: 0, pct: 10 },
-            { label: 'Foundation', month: Math.round(m * 0.17), pct: 15 },
-            { label: 'Plinth Level', month: Math.round(m * 0.33), pct: 15 },
-            { label: 'Slab / Roof', month: Math.round(m * 0.50), pct: 20 },
-            { label: 'Brickwork / Plaster', month: Math.round(m * 0.67), pct: 20 },
-            { label: 'Finishing / Possession', month: m, pct: 20 },
-        ];
+        const bankType = document.getElementById('bank_type_select')?.value || 'nationalised';
+        const trancheCountInput = document.getElementById('tranche_count_input');
+
+        // Custom tranche count — evenly distributed
+        if (bankType === 'custom' && trancheCountInput) {
+            const n = Math.max(3, Math.min(10, parseInt(trancheCountInput.value) || 6));
+            const pctEach = +(100 / n).toFixed(1);
+            const schedule = [];
+            for (let i = 0; i < n; i++) {
+                const timing = i === 0 ? 0 : i / (n - 1);
+                schedule.push({
+                    label: i === 0 ? 'Booking' : i === n-1 ? 'Possession' : `Tranche ${i+1}`,
+                    month: Math.round(m * timing),
+                    pct: i === n-1 ? +(100 - pctEach * (n-1)).toFixed(1) : pctEach, // last tranche absorbs rounding
+                });
+            }
+            return schedule;
+        }
+
+        // Bank-type schedule
+        const schedule = BANK_SCHEDULES[bankType] || BANK_SCHEDULES.nationalised;
+        return schedule.map(s => ({
+            label: s.label,
+            month: Math.round(m * s.timingPct),
+            pct: s.pct,
+        }));
     }
 
     function updateMilestoneTrancheUI() {
         const wrap = document.getElementById('milestone-tranche-wrap');
         const table = document.getElementById('milestone-tranche-table');
+        const bankTypeWrap = document.getElementById('bank-type-wrap');
+        const customCountWrap = document.getElementById('custom-tranche-count-wrap');
         if (!wrap || !table) return;
 
         const takeLoan = document.getElementsByName('take_loan')[0]?.value === 'true';
         const trancheMode = document.getElementsByName('tranche_mode')[0]?.value || 'milestone';
+        const bankType = document.getElementById('bank_type_select')?.value || 'nationalised';
+
+        // Show/hide bank type selector based on tranche mode
+        if (bankTypeWrap) {
+            bankTypeWrap.classList.toggle('hidden', trancheMode !== 'milestone' || !takeLoan || !isUnderConstruction());
+        }
+        // Show/hide custom tranche count
+        if (customCountWrap) {
+            customCountWrap.classList.toggle('hidden', bankType !== 'custom' || trancheMode !== 'milestone');
+        }
+
         if (!(takeLoan && isUnderConstruction()) || trancheMode !== 'milestone') {
             wrap.classList.add('hidden');
             table.innerHTML = '';
@@ -803,13 +906,21 @@
         const possessionMonths = parseInt(document.getElementsByName('possession_in_months')[0]?.value || '24');
         const fmt = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 });
 
-        const rows = milestoneSchedule(possessionMonths).map(r => {
+        const schedule = milestoneSchedule(possessionMonths);
+        const rows = schedule.map(r => {
             const amt = loanAmount > 0 ? (loanAmount * r.pct / 100) : 0;
             return `<div class="flex justify-between"><span class="text-gray-700">${r.label} (m${r.month})</span><span class="font-bold text-forest-900">${r.pct}% ${loanAmount > 0 ? `(${fmt.format(amt)})` : ''}</span></div>`;
         });
 
+        // Show bank type label
+        const bankLabel = bankType === 'custom'
+            ? `Custom (${schedule.length} tranches)`
+            : (bankType === 'nationalised' ? 'Nationalised Bank — 6 tranches'
+               : bankType === 'private' ? 'Private Bank — 4 tranches'
+               : 'HFC — 5 tranches');
+
         wrap.classList.remove('hidden');
-        table.innerHTML = rows.join('');
+        table.innerHTML = `<p class="text-[10px] font-bold text-forest-700 uppercase tracking-widest mb-3">${bankLabel}</p>` + rows.join('');
     }
 
     function onPropertyTypeChange() {
@@ -828,6 +939,7 @@
         updateMilestoneTrancheUI();
         renderPaymentSteps();
         updateTimelinePreview();
+        autoCalculateDependents();
     }
 
     function updateTrancheUI() {
@@ -1191,7 +1303,9 @@
                 interest_rate: parseFloat(fd.get('interest_rate') || '8.5'),
                 tenure_years: parseInt(fd.get('tenure_years') || '15'),
                 tranche_mode: (fd.get('property_type') === 'under_construction') ? trancheMode : 'manual',
-                pre_emi_mode: fd.get('pre_emi_mode') !== 'false'
+                pre_emi_mode: fd.get('pre_emi_mode') !== 'false',
+                bank_type: fd.get('bank_type') || 'nationalised',
+                tranche_count: fd.get('bank_type') === 'custom' ? parseInt(fd.get('tranche_count') || '6') : null,
             },
             payment_journey: {
                 steps: paymentSteps.map(s => ({
@@ -1645,11 +1759,6 @@
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
                         Download PDF
                     </button>
-                    <button onclick="downloadSummary(lastResult)"
-                            class="inline-flex items-center gap-2 text-sm font-bold text-gray-600 border border-earth-200 bg-white hover:bg-earth-50 px-4 py-2.5 rounded-xl transition-colors">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
-                        Export JSON
-                    </button>
                 </div>
             </div>
 
@@ -1907,35 +2016,35 @@
                         </ol>
                     </div>`:''}
                     <div class="card overflow-hidden">
-                        <div class="bg-forest-900 px-8 py-5 flex items-center justify-between">
+                        <div class="bg-gray-900 px-8 py-5 flex items-center justify-between">
                             <div>
                                 <div class="flex items-center gap-2">
                                     <span class="text-lg">📋</span>
-                                    <h3 class="text-xs font-bold text-forest-200 uppercase tracking-widest">Step 5c — Ranked Recommendations</h3>
+                                    <h3 class="text-xs font-bold text-gray-200 uppercase tracking-widest">Step 5c — Ranked Recommendations</h3>
                                 </div>
-                                <p class="text-[11px] text-forest-400 mt-1">Sorted by impact. Each targets a specific stress driver.</p>
+                                <p class="text-[11px] text-gray-400 mt-1">Sorted by impact. Each targets a specific stress driver.</p>
                             </div>
-                            <span class="text-xs font-bold text-forest-300">${recs.length} action${recs.length!==1?'s':''}</span>
+                            <span class="text-xs font-bold text-gray-300">${recs.length} action${recs.length!==1?'s':''}</span>
                         </div>
-                        <div class="divide-y divide-forest-800 bg-forest-900">
+                        <div class="divide-y divide-gray-700 bg-gray-900">
                             ${recs.length
                                 ?recs.map((r,i)=>`
-                                <div class="px-8 py-5 hover:bg-forest-800 transition-colors">
+                                <div class="px-8 py-5 hover:bg-gray-800 transition-colors">
                                     <div class="flex items-start justify-between gap-4 mb-2">
                                         <div class="flex items-start gap-3 flex-1 min-w-0">
-                                            <span class="w-6 h-6 rounded-full bg-forest-700 text-forest-200 text-xs font-black flex items-center justify-center flex-shrink-0 mt-0.5">${i+1}</span>
+                                            <span class="w-6 h-6 rounded-full bg-forest-600 text-white text-xs font-black flex items-center justify-center flex-shrink-0 mt-0.5">${i+1}</span>
                                             <span class="text-sm font-bold text-white leading-snug">${r.action}</span>
                                         </div>
                                         <span class="text-[10px] font-bold px-2 py-1 rounded-full flex-shrink-0 ${priBadge(r.priority)}">${r.priority}</span>
                                     </div>
-                                    <p class="text-xs text-forest-300 ml-9 mb-1.5">${r.why||''}</p>
-                                    ${r.rupee_impact?`<p class="text-xs font-bold text-green-300 ml-9 mb-1.5">💰 ${r.rupee_impact}</p>`:''}
+                                    <p class="text-xs text-gray-300 ml-9 mb-1.5">${r.why||''}</p>
+                                    ${r.rupee_impact?`<p class="text-xs font-bold text-green-400 ml-9 mb-1.5">💰 ${r.rupee_impact}</p>`:''}
                                     <div class="flex flex-wrap gap-3 ml-9">
-                                        ${r.difficulty?`<span class="text-[10px] bg-forest-800 text-forest-300 px-2 py-0.5 rounded">Effort: ${r.difficulty}</span>`:''}
-                                        ${r.risk_solved?`<span class="text-[10px] bg-forest-800 text-forest-300 px-2 py-0.5 rounded">Fixes: ${r.risk_solved}</span>`:''}
+                                        ${r.difficulty?`<span class="text-[10px] bg-gray-700 text-gray-300 px-2 py-0.5 rounded">Effort: ${r.difficulty}</span>`:''}
+                                        ${r.risk_solved?`<span class="text-[10px] bg-gray-700 text-gray-300 px-2 py-0.5 rounded">Fixes: ${r.risk_solved}</span>`:''}
                                     </div>
                                 </div>`).join('')
-                                :'<div class="px-8 py-6 text-sm text-forest-300">No specific recommendations — this plan looks solid.</div>'
+                                :'<div class="px-8 py-6 text-sm text-gray-300">No specific recommendations — this plan looks solid.</div>'
                             }
                         </div>
                     </div>
@@ -2052,17 +2161,17 @@
 
             <!-- ⑫ AI Advisor panel -->
             <div class="card overflow-hidden" id="advisor-panel">
-                <div class="bg-forest-900 px-8 py-5 flex items-center justify-between">
+                <div class="bg-gray-900 px-8 py-5 flex items-center justify-between">
                     <div class="flex items-center gap-3">
                         <div class="w-8 h-8 rounded-full bg-forest-600 flex items-center justify-center flex-shrink-0">
                             <svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z"/></svg>
                         </div>
                         <div>
                             <p class="text-sm font-bold text-white">HomeTruth Advisor</p>
-                            <p class="text-xs text-forest-300">Ask questions about your analysis</p>
+                            <p class="text-xs text-gray-400">Ask questions about your analysis</p>
                         </div>
                     </div>
-                    <button onclick="toggleAdvisor()" id="advisor-toggle" class="text-forest-300 hover:text-white transition-colors text-xs font-bold">
+                    <button onclick="toggleAdvisor()" id="advisor-toggle" class="text-gray-400 hover:text-white transition-colors text-xs font-bold">
                         Hide
                     </button>
                 </div>
@@ -2103,9 +2212,6 @@
                 </button>
                 <button type="button" onclick="downloadSummaryPdf()" class="btn-secondary text-base px-8 py-4">
                     📄 Download PDF
-                </button>
-                <button type="button" onclick="downloadSummary(lastResult)" class="btn-secondary text-base px-8 py-4">
-                    ⬇ Download JSON
                 </button>
                 <button type="button" onclick="location.reload()" class="btn-primary text-base px-8 py-4">
                     🔄 New Evaluation
@@ -2244,7 +2350,15 @@
     }
     function renderAdvisorSuggestions(suggestions) {
         const el = document.getElementById('advisor-suggestions'); if (!el || !suggestions || !suggestions.length) return;
-        el.innerHTML = suggestions.map(q => '<button type="button" onclick="askAdvisor(' + JSON.stringify(q) + ')" class="text-xs font-medium text-forest-700 border border-forest-200 bg-forest-50 hover:bg-forest-100 px-3 py-1.5 rounded-full transition-colors">' + q + '</button>').join('');
+        el.innerHTML = '';
+        suggestions.forEach(q => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'text-xs font-medium text-forest-700 border border-forest-200 bg-forest-50 hover:bg-forest-100 px-3 py-1.5 rounded-full transition-colors';
+            btn.textContent = q;
+            btn.addEventListener('click', () => askAdvisor(q));
+            el.appendChild(btn);
+        });
     }
     function askAdvisor(question) { const input = document.getElementById('advisor-input'); if (input) input.value = question; sendAdvisoryMessage(); }
     async function sendAdvisoryMessage() {
@@ -2274,15 +2388,41 @@
         finally { if (sendBtn) sendBtn.disabled = false; }
     }
     function initAdvisor(result) {
-        const verdict = result.verdict || ''; const score = result.score || 0;
-        let opening = verdict.includes('Good') ? 'Your plan looks solid — verdict is **Good to Go** (score: ' + score.toFixed(0) + '/100). Ask me anything about your EMI, buffer, tax benefits, or stress scenarios.' : verdict.includes('Think') ? 'Your verdict is **Think Carefully** (score: ' + score.toFixed(0) + '/100). There are conditions you need to meet before proceeding. Ask me what to fix first.' : 'Your verdict is **Reconsider** (score: ' + score.toFixed(0) + '/100). There are structural issues to resolve. Ask me what changes would make this viable.';
-        const msgs = document.getElementById('advisor-messages'); if (msgs) msgs.innerHTML = '';
+        const verdict = result.verdict || '';
+        const score = result.score || 0;
+        const ls = result.loan_summary || {};
+        const fi2 = typeof fmtINR === 'function' ? fmtINR : v => `₹${Math.round(v).toLocaleString('en-IN')}`;
+
+        // Context-sensitive opening message
+        let opening = '';
+        if (verdict.includes('Good')) {
+            opening = `Your plan looks solid — **Good to Go** (score: ${score.toFixed(0)}/100). Your EMI is ${fi2(ls.emi||0)}/month with ${(ls.emergency_buffer_remaining_months||0).toFixed(1)} months buffer. Ask me anything about your numbers.`;
+        } else if (verdict.includes('Think')) {
+            opening = `Your verdict is **Think Carefully** (score: ${score.toFixed(0)}/100). Your worst-phase surplus is tight. I can explain exactly what to fix and by how much.`;
+        } else {
+            opening = `Your verdict is **Reconsider** (score: ${score.toFixed(0)}/100). Your cash flow goes negative in the worst phase. Let me explain what changes would make this viable.`;
+        }
+
+        const msgs = document.getElementById('advisor-messages');
+        if (msgs) msgs.innerHTML = '';
+        advisorHistory = [];
         renderAdvisorMessage('assistant', opening);
-        const ls = result.loan_summary || {}; const suggestions = [];
-        if (verdict.includes('Reconsider') || verdict.includes('Think')) suggestions.push('What should I do to improve my verdict?');
-        suggestions.push('What is my true total cost including all charges?');
-        if ((ls.emergency_buffer_remaining_months||0) < 6) suggestions.push('How can I improve my emergency buffer?');
-        else suggestions.push('What happens if interest rates rise by 2%?');
+
+        // Generate context-sensitive follow-up suggestions based on actual result data
+        const suggestions = [];
+        if (verdict.includes('Reconsider')) {
+            suggestions.push('How much more down payment do I need?');
+            suggestions.push('What if I choose a cheaper property?');
+            suggestions.push('Which month is my worst phase?');
+        } else if (verdict.includes('Think')) {
+            suggestions.push('What conditions must I meet?');
+            suggestions.push('How tight is my rent+EMI overlap?');
+            suggestions.push('What if rates rise by 2%?');
+        } else {
+            suggestions.push('How safe is my emergency buffer?');
+            suggestions.push('What if I lose my job for 3 months?');
+            suggestions.push('Show my total cost breakdown');
+        }
         renderAdvisorSuggestions(suggestions);
     }
     // ─── Compare Mode ────────────────────────────────────────────────────────
@@ -2373,6 +2513,106 @@
         updateWizardUI(); submitBtn.classList.add('hidden'); nextBtn.classList.remove('hidden');
     }
 
+    // ─── Auto-Calculate Dependent Parameters ─────────────────────────────────
+    // Runs whenever a source field changes. Computes derived values so the user
+    // doesn't have to manually calculate them.
+
+    function autoCalculateDependents() {
+        const _val = name => { const el = document.getElementsByName(name)[0]; return el ? el.value : ''; };
+        const _num = name => parseFloat(_val(name)) || 0;
+
+        // ── 1. Possession Month/Year from Target Completion ──────────────────
+        const possMonths = parseInt(_val('possession_in_months')) || 0;
+        const now = new Date();
+        if (possMonths > 0) {
+            const possDate = new Date(now.getFullYear(), now.getMonth() + possMonths, 1);
+            const possMonthSelect = document.getElementById('possession_month_select');
+            const possYearInput = document.getElementById('possession_year_input');
+            if (possMonthSelect) possMonthSelect.value = possDate.getMonth() + 1;
+            if (possYearInput) possYearInput.value = possDate.getFullYear();
+            const banner = document.getElementById('auto-possession-text');
+            if (banner) {
+                const monthNames = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+                banner.textContent = `Based on ${possMonths} months from today → ${monthNames[possDate.getMonth()]} ${possDate.getFullYear()}`;
+            }
+        } else {
+            // RTM: possession is now
+            const possMonthSelect = document.getElementById('possession_month_select');
+            const possYearInput = document.getElementById('possession_year_input');
+            if (possMonthSelect) possMonthSelect.value = now.getMonth() + 1;
+            if (possYearInput) possYearInput.value = now.getFullYear();
+            const banner = document.getElementById('auto-possession-text');
+            if (banner) banner.textContent = 'Ready-to-move: possession is immediate.';
+        }
+
+        // ── 2. Total Cost Preview ────────────────────────────────────────────
+        const basePrice = _num('base_price');
+        const otherCharges = _num('other_charges');
+        const stampRate = _num('stamp_duty_rate');
+        const regFee = _num('registration_fee');
+        const gstRate = _val('property_type') === 'under_construction' ? _num('gst_property_rate') : 0;
+        const interiorsMode = _val('interiors_mode');
+        const interiorsPct = { none: 0, basic: 0.04, moderate: 0.065, premium: 0.10 }[interiorsMode] || 0;
+        const interiors = basePrice * interiorsPct;
+        const gst = basePrice * (gstRate / 100);
+        const stamp = basePrice * (stampRate / 100);
+        const tds = basePrice > 5000000 ? basePrice * 0.01 : 0;
+        const totalCost = basePrice + gst + otherCharges + stamp + regFee + interiors + tds;
+
+        const elTotalCost = document.getElementById('insight-total-cost');
+        if (elTotalCost) elTotalCost.textContent = typeof fmtINR === 'function' ? fmtINR(totalCost) : `₹${Math.round(totalCost).toLocaleString('en-IN')}`;
+
+        // ── 3. EMI Estimate ──────────────────────────────────────────────────
+        const takeLoan = _val('take_loan') === 'true';
+        const loanAmt = _num('loan_amount');
+        const rate = _num('interest_rate');
+        const tenure = parseInt(_val('tenure_years')) || 15;
+        let emi = 0;
+        if (takeLoan && loanAmt > 0 && rate > 0 && tenure > 0) {
+            const r = rate / 12 / 100;
+            const n = tenure * 12;
+            emi = loanAmt * r * Math.pow(1 + r, n) / (Math.pow(1 + r, n) - 1);
+        }
+        const elEmi = document.getElementById('insight-emi');
+        if (elEmi) elEmi.textContent = emi > 0 ? (typeof fmtINR === 'function' ? fmtINR(Math.round(emi)) + '/mo' : `₹${Math.round(emi).toLocaleString('en-IN')}/mo`) : '—';
+
+        // ── 4. FOIR Preview ──────────────────────────────────────────────────
+        const salary = _num('monthly_salary');
+        const otherIncome = _num('other_monthly_income');
+        const totalIncome = salary + otherIncome;
+        const existingEmis = emiRows.reduce((sum, r) => sum + (r.amount || 0), 0);
+        const foir = totalIncome > 0 ? ((emi + existingEmis) / totalIncome * 100) : 0;
+        const elFoir = document.getElementById('insight-foir');
+        if (elFoir) {
+            elFoir.textContent = foir > 0 ? `${foir.toFixed(1)}%` : '—';
+            elFoir.className = `text-lg font-black ${foir > 55 ? 'text-red-700' : foir > 45 ? 'text-amber-700' : 'text-forest-900'}`;
+        }
+
+        // ── 5. Max Tenure from Age ───────────────────────────────────────────
+        const age = parseInt(_val('user_age')) || 30;
+        const maxTenure = Math.max(5, Math.min(30, 60 - age)); // Retire at 60
+        const elMaxTenure = document.getElementById('insight-max-tenure');
+        if (elMaxTenure) {
+            elMaxTenure.textContent = `${maxTenure} yrs`;
+            // Warn if current tenure exceeds max
+            if (tenure > maxTenure) {
+                elMaxTenure.className = 'text-lg font-black text-red-700';
+                elMaxTenure.title = `Current tenure (${tenure}yr) exceeds max (${maxTenure}yr based on age ${age})`;
+            } else {
+                elMaxTenure.className = 'text-lg font-black text-forest-900';
+                elMaxTenure.title = `Based on retirement at 60, age ${age}`;
+            }
+        }
+
+        // ── 6. Stamp Duty amount in payment steps (auto-update if step exists) ─
+        const stampTotal = stamp + regFee;
+        paymentSteps.forEach(s => {
+            if (s.type === 'Stamp Duty + Registration' && s.valueType === 'Fixed Amount') {
+                s.amount = stampTotal;
+            }
+        });
+    }
+
     // ─── Page init ───────────────────────────────────────────────────────────
     const rentSelect = document.getElementById('rent_after_possession');
     if (rentSelect) rentSelect.addEventListener('change', updateRentAfterPossessionUI);
@@ -2382,16 +2622,27 @@
     updatePossessionUI();
     updateMilestoneTrancheUI();
     const loanAmtInp = document.getElementsByName('loan_amount')[0];
-    if (loanAmtInp) loanAmtInp.addEventListener('input', updateMilestoneTrancheUI);
+    if (loanAmtInp) loanAmtInp.addEventListener('input', () => { updateMilestoneTrancheUI(); autoCalculateDependents(); });
     const trancheModeInp = document.getElementsByName('tranche_mode')[0];
     if (trancheModeInp) trancheModeInp.addEventListener('change', () => { updateMilestoneTrancheUI(); });
     const possInp = document.getElementsByName('possession_in_months')[0];
-    if (possInp) possInp.addEventListener('input', () => { updateMilestoneTrancheUI(); updateTimelinePreview(); });
+    if (possInp) possInp.addEventListener('input', () => { updateMilestoneTrancheUI(); updateTimelinePreview(); autoCalculateDependents(); });
+
+    // Wire autoCalculateDependents to all source fields
+    ['base_price', 'other_charges', 'stamp_duty_rate', 'registration_fee', 'gst_property_rate',
+     'monthly_salary', 'other_monthly_income', 'interest_rate', 'tenure_years', 'user_age',
+     'interiors_mode', 'loan_amount'].forEach(name => {
+        const el = document.getElementsByName(name)[0];
+        if (el) el.addEventListener('input', autoCalculateDependents);
+        if (el) el.addEventListener('change', autoCalculateDependents);
+    });
+
     renderPaymentSteps();
     renderEmiRows();
     renderBonusRows();
     updateSavesBadge();
     checkAutoResume();
+    autoCalculateDependents(); // Initial calculation on page load
     document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeShareModal(); closeSidebar(); closeCompare(); } });
 </script>
 {% endblock %}

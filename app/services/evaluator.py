@@ -67,12 +67,21 @@ def calculate_total_cost(pd: PropertyDetails) -> Dict[str, float]:
 
     GST applies only to under_construction properties.
     Interiors are included if configured — otherwise flagged as excluded.
+    TDS under Section 194-IA (1% on properties > ₹50L) is included by default.
     """
     gst_p = pd.base_price * (pd.gst_property_rate / 100) if pd.property_type == "under_construction" else 0.0
     gst_o = pd.other_charges * (pd.gst_other_charges_rate / 100) if pd.property_type == "under_construction" else 0.0
     stamp  = pd.base_price * (pd.stamp_duty_rate / 100)
     interiors = _interiors_amount(pd.base_price, pd.interiors_mode, pd.interiors_custom_amount)
-    total = pd.base_price + gst_p + pd.other_charges + gst_o + stamp + pd.registration_fee + interiors
+
+    # TDS under Section 194-IA: mandatory for properties > ₹50L
+    # Buyer deducts 1% from payment to seller and deposits with govt
+    # This is a cash outflow for the buyer (recovered via seller's tax credit, not buyer's)
+    tds = 0.0
+    if pd.include_tds and pd.base_price > 5_000_000:
+        tds = pd.base_price * (pd.tds_rate_percent / 100)
+
+    total = pd.base_price + gst_p + pd.other_charges + gst_o + stamp + pd.registration_fee + interiors + tds
     return {
         "property_price":          pd.base_price,
         "gst_on_property":         gst_p,
@@ -80,6 +89,7 @@ def calculate_total_cost(pd: PropertyDetails) -> Dict[str, float]:
         "gst_on_other_charges":    gst_o,
         "stamp_duty":              stamp,
         "registration":            pd.registration_fee,
+        "tds_section_194ia":       tds,
         "interiors_estimate":      interiors,
         "total_cash_you_will_pay": total,
     }
@@ -245,6 +255,39 @@ def _input_quality_warnings(req: EvaluationRequest) -> List[str]:
             "Verify who pays interest during construction — subvention schemes can hide risk."
         )
 
+    # Loan valuation gap warning — banks often value 10-20% below agreement value
+    if ld.take_loan and ld.loan_amount and ld.loan_amount > 0:
+        ltv_ratio = ld.loan_amount / pd_.base_price if pd_.base_price > 0 else 0
+        if ltv_ratio > 0.75:
+            valuation_gap_10pct = pd_.base_price * 0.10
+            shortfall = ld.loan_amount - (pd_.base_price * 0.90)  # if bank values at 90%
+            if shortfall > 0:
+                warns.append(
+                    f"Loan-to-value ratio is {ltv_ratio:.0%}. Banks often value properties 10–20% below "
+                    f"agreement value. If bank values this at 90% (₹{pd_.base_price * 0.90:,.0f}), "
+                    f"your approved loan may be ₹{shortfall:,.0f} less than planned — "
+                    f"requiring additional self-funding. Confirm property valuation with your lender before booking."
+                )
+
+    # TDS reminder for properties > ₹50L
+    if pd_.base_price > 5_000_000 and pd_.include_tds:
+        tds_amount = pd_.base_price * (pd_.tds_rate_percent / 100)
+        warns.append(
+            f"TDS of ₹{tds_amount:,.0f} (Section 194-IA, {pd_.tds_rate_percent:.0f}% of ₹{pd_.base_price:,.0f}) "
+            f"must be deducted and deposited with the government at each payment to the seller. "
+            f"This is a legal obligation — ensure you have Form 26QB filed for each instalment."
+        )
+
+    # Living expense inflation note
+    if fc.living_expense_inflation_percent > 0:
+        base_living = (fc.monthly_salary + fc.other_monthly_income) * (fc.monthly_living_expenses_percent / 100)
+        living_at_5yr = base_living * (1 + fc.living_expense_inflation_percent / 100) ** 5
+        warns.append(
+            f"Living expenses are projected to grow at {fc.living_expense_inflation_percent:.0f}%/year "
+            f"(₹{base_living:,.0f}/month today → ₹{living_at_5yr:,.0f}/month in 5 years). "
+            f"This is factored into the simulation."
+        )
+
     return warns
 
 
@@ -311,7 +354,7 @@ def _build_five_layers(
       Stable  → post rent-overlap
     """
     # Layer 1
-    l1 = Layer1Verdict(verdict=verdict, one_line_reason=explanation[:200])
+    l1 = Layer1Verdict(verdict=verdict, one_line_reason=explanation)
 
     # Layer 2
     l2 = Layer2PeakStress(
@@ -576,7 +619,38 @@ def evaluate(req: EvaluationRequest) -> EvaluationResult:
     )
 
     # ── 14. Legacy fields ─────────────────────────────────────────────────────
-    score_map = {VerdictEnum.GOOD_TO_GO: 85, VerdictEnum.THINK_CAREFULLY: 60, VerdictEnum.RECONSIDER: 30}
+    # Score: 0–100 based on actual metrics, not just verdict bucket
+    # Components:
+    #   - Stress ratio (40 pts): lower is better, 0.6→40, 1.0→0
+    #   - Surplus adequacy (25 pts): surplus vs min_safe_surplus
+    #   - Buffer health (20 pts): buffer months vs target
+    #   - Confidence (15 pts): High=15, Medium=10, Low=5
+    _worst_stress = max((p["stress_ratio"] for p in journey), default=1.0)
+    _min_surplus  = min((p["surplus"] for p in journey), default=0.0)
+    _min_buffer   = min((p["buffer_months"] for p in journey), default=0.0)
+
+    # Stress component: 40 pts. ratio 0.5→40, 0.7→30, 0.9→15, 1.0→5, >1.1→0
+    stress_score = max(0, min(40, 40 * (1.1 - _worst_stress) / 0.6))
+
+    # Surplus component: 25 pts. Based on surplus vs income*0.10
+    income_ref = fc.monthly_salary + fc.other_monthly_income
+    surplus_target = max(income_ref * 0.10, 15000)
+    if _min_surplus >= surplus_target:
+        surplus_score = 25.0
+    elif _min_surplus >= 0:
+        surplus_score = 25.0 * (_min_surplus / surplus_target)
+    else:
+        surplus_score = max(0, 10.0 * (1 + _min_surplus / surplus_target))
+
+    # Buffer component: 20 pts. 6+ months→20, 3→12, 1→5, <1→0
+    buffer_score = max(0, min(20, 20 * min(_min_buffer, 6) / 6))
+
+    # Confidence component: 15 pts
+    conf_score_pts = {"High": 15, "Medium": 10, "Low": 5}.get(conf_level, 10)
+
+    calculated_score = round(stress_score + surplus_score + buffer_score + conf_score_pts, 0)
+    calculated_score = max(5, min(98, calculated_score))  # clamp to 5–98
+
     cash_flow_series = [
         {"month": p["month"], "savings": p["liquid_corpus_remaining"], "outflow": p["one_time_payment"]}
         for p in journey
@@ -660,7 +734,7 @@ def evaluate(req: EvaluationRequest) -> EvaluationResult:
         recalculated_from_saved=req.analysis_id is not None,
         # Legacy
         cash_flow_series=cash_flow_series,
-        score=float(score_map[verdict]),
+        score=float(calculated_score),
         monthly_outflow_peak=peak_outflow,
         recommendations=recs_plain,
     )

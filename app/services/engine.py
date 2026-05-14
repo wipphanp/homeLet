@@ -68,6 +68,128 @@ def _maintenance_estimate(carpet_sqft: Optional[float], mode: str) -> float:
 
 
 # ─────────────────────────────────────────────────────────────────────────────
+# Bank-type tranche schedules
+# ─────────────────────────────────────────────────────────────────────────────
+
+# Default tranche schedules by bank type.
+# Based on common disbursement patterns across Indian lenders (2024-25):
+#
+# Nationalised banks (SBI, PNB, BOB, Canara, Union):
+#   6 tranches — conservative, milestone-linked, most common pattern.
+#   Booking 10% → Foundation 15% → Plinth 15% → Slab 20% → Brickwork 20% → Possession 20%
+#
+# Private banks (HDFC, ICICI, Axis, Kotak):
+#   4 tranches — fewer but larger disbursements, faster processing.
+#   Booking 15% → Structure 30% → Finishing 30% → Possession 25%
+#
+# Housing Finance Companies (LIC HFL, Bajaj HF, PNB Housing, Tata Capital):
+#   5 tranches — middle ground, slightly front-loaded.
+#   Booking 10% → Foundation 20% → Slab 25% → Finishing 25% → Possession 20%
+
+_BANK_TRANCHE_SCHEDULES = {
+    "nationalised": {
+        "label": "Nationalised Bank (SBI/PNB/BOB)",
+        "count": 6,
+        "milestones": [
+            {"label": "Booking / Agreement",    "timing_pct": 0.00, "disburse_pct": 10},
+            {"label": "Foundation",             "timing_pct": 0.17, "disburse_pct": 15},
+            {"label": "Plinth Level",           "timing_pct": 0.33, "disburse_pct": 15},
+            {"label": "Slab / Roof",            "timing_pct": 0.50, "disburse_pct": 20},
+            {"label": "Brickwork / Plaster",    "timing_pct": 0.67, "disburse_pct": 20},
+            {"label": "Finishing / Possession", "timing_pct": 1.00, "disburse_pct": 20},
+        ],
+    },
+    "private": {
+        "label": "Private Bank (HDFC/ICICI/Axis)",
+        "count": 4,
+        "milestones": [
+            {"label": "Booking / Agreement",    "timing_pct": 0.00, "disburse_pct": 15},
+            {"label": "Structure Complete",     "timing_pct": 0.40, "disburse_pct": 30},
+            {"label": "Finishing Stage",        "timing_pct": 0.70, "disburse_pct": 30},
+            {"label": "Possession",             "timing_pct": 1.00, "disburse_pct": 25},
+        ],
+    },
+    "hfc": {
+        "label": "Housing Finance Co (LIC HFL/Bajaj/PNB Housing)",
+        "count": 5,
+        "milestones": [
+            {"label": "Booking / Agreement",    "timing_pct": 0.00, "disburse_pct": 10},
+            {"label": "Foundation",             "timing_pct": 0.20, "disburse_pct": 20},
+            {"label": "Slab / Roof",            "timing_pct": 0.45, "disburse_pct": 25},
+            {"label": "Finishing Stage",        "timing_pct": 0.70, "disburse_pct": 25},
+            {"label": "Possession",             "timing_pct": 1.00, "disburse_pct": 20},
+        ],
+    },
+}
+
+
+def get_tranche_schedule(loan_details, possession_months: int) -> list:
+    """
+    Build the tranche disbursement schedule based on bank_type, tranche_count,
+    or custom_tranche_percentages.
+
+    Returns list of dicts: [{month: int, percent: float, label: str}, ...]
+
+    Priority:
+      1. custom_tranche_percentages (if provided and valid) — user full control
+      2. tranche_count (if provided) — evenly distributes across N tranches
+      3. bank_type — uses the predefined schedule for that bank category
+      4. fallback — nationalised bank (6 tranches)
+    """
+    m_total = max(1, int(possession_months))
+
+    # Priority 1: Custom percentages
+    custom_pcts = loan_details.custom_tranche_percentages
+    if custom_pcts and isinstance(custom_pcts, list) and len(custom_pcts) >= 2:
+        # Validate they sum to ~100
+        total_pct = sum(custom_pcts)
+        if 98 <= total_pct <= 102:
+            n = len(custom_pcts)
+            schedule = []
+            for i, pct in enumerate(custom_pcts):
+                timing = 0.0 if i == 0 else (i / (n - 1)) if n > 1 else 1.0
+                month = int(round(m_total * timing))
+                schedule.append({
+                    "month": month,
+                    "percent": pct / 100.0,
+                    "label": f"Tranche {i+1}" if i > 0 and i < n-1 else ("Booking" if i == 0 else "Possession"),
+                })
+            return schedule
+
+    # Priority 2: tranche_count (evenly distributed)
+    tranche_count = loan_details.tranche_count
+    if tranche_count and isinstance(tranche_count, int) and 3 <= tranche_count <= 10:
+        n = tranche_count
+        pct_each = 100.0 / n
+        schedule = []
+        for i in range(n):
+            timing = 0.0 if i == 0 else (i / (n - 1))
+            month = int(round(m_total * timing))
+            label = "Booking" if i == 0 else ("Possession" if i == n-1 else f"Tranche {i+1}")
+            schedule.append({
+                "month": month,
+                "percent": pct_each / 100.0,
+                "label": label,
+            })
+        return schedule
+
+    # Priority 3: bank_type
+    bank_type = getattr(loan_details, 'bank_type', 'nationalised') or 'nationalised'
+    bank_config = _BANK_TRANCHE_SCHEDULES.get(bank_type, _BANK_TRANCHE_SCHEDULES["nationalised"])
+
+    schedule = []
+    for ms in bank_config["milestones"]:
+        month = int(round(m_total * ms["timing_pct"]))
+        schedule.append({
+            "month": month,
+            "percent": ms["disburse_pct"] / 100.0,
+            "label": ms["label"],
+        })
+    return schedule
+
+
+
+# ─────────────────────────────────────────────────────────────────────────────
 # Bonus/ESOP reliability haircut
 # ─────────────────────────────────────────────────────────────────────────────
 
@@ -280,18 +402,13 @@ def _build_one_time_maps(
     ):
         loan_amount = float(req.loan_details.loan_amount)
         m_total = max(1, int(possession_sim_m))
-        months = [
-            0,
-            int(round(m_total * 0.17)),
-            int(round(m_total * 0.33)),
-            int(round(m_total * 0.50)),
-            int(round(m_total * 0.67)),
-            m_total,
-        ]
-        perc = [0.10, 0.15, 0.15, 0.20, 0.20, 0.20]
 
-        for mo, p in zip(months, perc):
-            loan_disb[mo] = loan_disb.get(mo, 0.0) + loan_amount * p
+        # Use bank-type configurable tranche schedule
+        schedule = get_tranche_schedule(req.loan_details, m_total)
+        for tranche in schedule:
+            mo = tranche["month"]
+            pct = tranche["percent"]
+            loan_disb[mo] = loan_disb.get(mo, 0.0) + loan_amount * pct
 
     for step in pj.steps:
         m = 0 if pd.property_type == "ready_to_move" else int(step.timing_months)
@@ -333,6 +450,13 @@ def _build_one_time_maps(
     if interiors > 0:
         interiors_month = possession_sim_m + td.interiors_months_after_possession
         one_time[interiors_month] = one_time.get(interiors_month, 0.0) + interiors
+
+    # TDS under Section 194-IA: 1% of base price for properties > ₹50L
+    # This is a self-funded cash outflow at booking (month 0) — buyer deposits with govt
+    if pd.base_price > 5_000_000 and getattr(pd, 'include_tds', True):
+        tds_rate = getattr(pd, 'tds_rate_percent', 1.0)
+        tds_amount = pd.base_price * (tds_rate / 100)
+        one_time[0] = one_time.get(0, 0.0) + tds_amount
 
     return one_time, loan_disb
 
@@ -489,8 +613,12 @@ def build_phase_journey(
             if maint == 0.0 and pd_det.carpet_area_sqft:
                 maint = _maintenance_estimate(pd_det.carpet_area_sqft, pd_det.interiors_mode)
 
-        # ── Living expenses ───────────────────────────────────────────────────
-        living = income * (fc.monthly_living_expenses_percent / 100)
+        # ── Living expenses (with inflation) ─────────────────────────────────────
+        # Living expenses grow with inflation — not tied to salary growth.
+        # This prevents false comfort: salary may grow 8% but expenses grow 6%.
+        expense_inflation_factor = (1 + fc.living_expense_inflation_percent / 100) ** (m / 12)
+        base_living = (fc.monthly_salary + fc.other_monthly_income) * (fc.monthly_living_expenses_percent / 100)
+        living = base_living * expense_inflation_factor
 
         # ── One-time corpus events ─────────────────────────────────────────────
         one_time_out = one_time.get(m, 0.0) + planned_expenses.get(m, 0.0)
