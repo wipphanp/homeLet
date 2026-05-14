@@ -24,5 +24,9 @@ async def root(request: Request):
 async def evaluate_page(request: Request):
     return templates.TemplateResponse(request, "evaluate.html", {"request": request})
 
+@app.get("/terms")
+async def terms_page(request: Request):
+    return templates.TemplateResponse(request, "terms.html", {"request": request})
+
 # Include API router
 app.include_router(api_router, prefix="/api/v1")

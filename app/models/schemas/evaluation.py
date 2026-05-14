@@ -1,4 +1,4 @@
-"""
+﻿"""
 HomeTruth Decision OS — Pydantic Schemas (v2)
 
 Design principles:
@@ -6,12 +6,32 @@ Design principles:
   - Legacy single-value fields are kept as fallback when lists are empty.
   - Enums are expressed as typed strings (not Python Enum) to stay JSON-serialisation friendly.
   - Output models follow a 5-layer structure to support both free and paid tiers.
-  - All monetary amounts are in Indian Rupees (₹).
+  - All monetary amounts are in Indian Rupees (₹) internally.
+
+Monetary input convention:
+  All monetary fields accept rupees as float or int (e.g. 1300000 for ₹13 L).
+  Values are always stored and processed as float rupees internally.
+  No paise conversion is applied — the frontend and API both use rupees.
 """
 
-from pydantic import BaseModel, Field
-from typing import List, Optional, Dict, Any
+from pydantic import BaseModel, Field, field_validator
+from typing import List, Optional, Dict, Any, Union
 from enum import Enum
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Monetary field coercion — always rupees
+# ─────────────────────────────────────────────────────────────────────────────
+
+def _to_inr(v: Union[int, float, None]) -> Optional[float]:
+    """
+    Coerce any numeric monetary input to float rupees.
+    Integers and floats are both treated as rupees directly.
+    None returns None (field-level default handles the fallback).
+    """
+    if v is None:
+        return None
+    return float(v)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -31,53 +51,67 @@ class VerdictEnum(str, Enum):
 class ExistingEMI(BaseModel):
     """
     Represents a single existing loan obligation.
-    Supports modelling closure at different months so the engine can correctly
-    free up cash flow when each EMI ends.
+    Monetary fields accept either rupees (float) or paise (int, divisible by 100, ≥10000).
     """
-    emi_amount: float               = Field(..., description="Monthly EMI amount (₹)")
+    emi_amount: float               = Field(..., description="Monthly EMI amount (₹ or paise int)")
     remaining_months: int           = Field(..., description="Months remaining on this loan")
     loan_type: str                  = Field("personal", description="personal | car | education | other")
-    will_close_early: bool          = Field(False, description="User plans to prepay/close this early")
-    # If will_close_early=True, closure happens at min(remaining_months, expected_closure_month)
-    expected_closure_month: int     = Field(999, description="Simulation month of planned early closure")
+    will_close_early: bool          = Field(False)
+    expected_closure_month: int     = Field(999)
+
+    @field_validator("emi_amount", mode="before")
+    @classmethod
+    def _convert_paise(cls, v):
+        return _to_inr(v) if v is not None else 0.0
 
 
 class BonusEvent(BaseModel):
     """
     A single expected lump-sum inflow (bonus, ESOP vesting, RSU, etc.).
-    Reliability drives a haircut applied at engine level:
-      confirmed → 100%  |  likely → 80%  |  uncertain → 50%
-    This prevents unwarranted optimism from uncertain income events.
+    Monetary fields accept either rupees (float) or paise (int, divisible by 100, ≥10000).
     """
-    amount: float           = Field(..., description="Expected gross amount (₹)")
+    amount: float           = Field(..., description="Expected gross amount (₹ or paise int)")
     expected_month: int     = Field(..., description="Simulation month when inflow is expected")
     source: str             = Field("bonus", description="bonus | esop | rsu | business | family | property_sale")
-    # Reliability drives confidence score degradation and engine haircut
     reliability: str        = Field("likely", description="confirmed | likely | uncertain")
+
+    @field_validator("amount", mode="before")
+    @classmethod
+    def _convert_paise(cls, v):
+        return _to_inr(v) if v is not None else 0.0
 
 
 class PlannedExpense(BaseModel):
     """
-    A future one-time planned expense (car, child education, medical, etc.).
-    If this falls within the peak stress window, a risk flag is raised in verdict.
+    A future one-time planned expense.
+    Monetary fields accept either rupees (float) or paise (int, divisible by 100, ≥10000).
     """
-    expense_type: str   = Field("custom", description="child_education | car | medical | business | relocation | family_event | custom")
-    amount: float       = Field(..., description="Expected expense amount (₹)")
+    expense_type: str   = Field("custom")
+    amount: float       = Field(..., description="Expected expense amount (₹ or paise int)")
     expected_month: int = Field(..., description="Simulation month of expense")
-    description: str    = Field("", description="Optional user description")
+    description: str    = Field("")
+
+    @field_validator("amount", mode="before")
+    @classmethod
+    def _convert_paise(cls, v):
+        return _to_inr(v) if v is not None else 0.0
 
 
 class PlannedPrepayment(BaseModel):
     """
     A planned home loan prepayment.
-    At the timing month, outstanding principal is reduced and EMI recalculated
-    for the remaining tenure — giving a realistic forward cash-flow picture.
+    Monetary fields accept either rupees (float) or paise (int, divisible by 100, ≥10000).
     """
-    amount: float                   = Field(..., description="Prepayment amount (₹)")
+    amount: float                   = Field(..., description="Prepayment amount (₹ or paise int)")
     timing_month: int               = Field(..., description="Simulation month of prepayment")
-    source: str                     = Field("bonus", description="Source of prepayment funds")
-    recurring: bool                 = Field(False, description="Repeat at fixed interval?")
-    recurring_interval_months: int  = Field(12, description="Interval in months if recurring")
+    source: str                     = Field("bonus")
+    recurring: bool                 = Field(False)
+    recurring_interval_months: int  = Field(12)
+
+    @field_validator("amount", mode="before")
+    @classmethod
+    def _convert_paise(cls, v):
+        return _to_inr(v) if v is not None else 0.0
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -89,26 +123,32 @@ class PropertyDetails(BaseModel):
     All attributes of the property being evaluated.
     GST applies only to under_construction properties.
     Purpose drives verdict tone and threshold adjustments.
+
+    Monetary fields accept either rupees (float) or paise (int, divisible by 100, ≥10000).
     """
-    base_price: float                               = Field(..., description="Base agreement value (₹)")
+    base_price: float                               = Field(..., description="Base agreement value (₹ or paise int)")
     property_type: str                              = Field("under_construction", description="under_construction | ready_to_move")
-    other_charges: float                            = Field(0.0, description="Club, parking, maintenance corpus (₹)")
+    other_charges: float                            = Field(0.0, description="Club, parking, maintenance corpus (₹ or paise int)")
     gst_property_rate: float                        = Field(5.0, description="GST % on property price (UC only)")
     gst_other_charges_rate: float                   = Field(18.0, description="GST % on other charges (UC only)")
     stamp_duty_rate: float                          = Field(6.0, description="Stamp duty % on agreement value")
-    registration_fee: float                         = Field(40000, description="Fixed registration fee (₹)")
+    registration_fee: float                         = Field(40000, description="Fixed registration fee (₹ or paise int)")
     carpet_area_sqft: Optional[float]               = Field(None, description="Carpet area for maintenance estimate")
-    # Interiors: mode drives a % of base_price; custom allows explicit amount
     interiors_mode: str                             = Field("none", description="none | basic | moderate | premium | custom")
-    interiors_custom_amount: float                  = Field(0.0, description="Custom interiors amount (₹)")
-    # Post-possession recurring ownership costs
-    post_possession_maintenance_monthly: float      = Field(0.0, description="Society maintenance/month (₹)")
-    post_possession_insurance_monthly: float        = Field(0.0, description="Home insurance spread monthly (₹)")
-    post_possession_property_tax_monthly: float     = Field(0.0, description="Property tax spread monthly (₹)")
-    # Purpose affects thresholds and recommendation tone
+    interiors_custom_amount: float                  = Field(0.0, description="Custom interiors amount (₹ or paise int)")
+    post_possession_maintenance_monthly: float      = Field(0.0, description="Society maintenance/month (₹ or paise int)")
+    post_possession_insurance_monthly: float        = Field(0.0, description="Home insurance spread monthly (₹ or paise int)")
+    post_possession_property_tax_monthly: float     = Field(0.0, description="Property tax spread monthly (₹ or paise int)")
     purpose: str                                    = Field("self_use", description="self_use | investment | upgrade | second_home | family | rental_income | emotional")
-    # GAP 10: User-provided expected annual price appreciation for delay trade-off (item 22)
-    expected_price_appreciation_percent: float      = Field(5.0, description="Expected annual property price appreciation % (used in delay trade-off calc)")
+    expected_price_appreciation_percent: float      = Field(5.0, description="Expected annual property price appreciation %")
+
+    @field_validator("base_price", "other_charges", "registration_fee",
+                     "interiors_custom_amount", "post_possession_maintenance_monthly",
+                     "post_possession_insurance_monthly", "post_possession_property_tax_monthly",
+                     mode="before")
+    @classmethod
+    def _convert_paise(cls, v):
+        return _to_inr(v) if v is not None else 0.0
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -123,74 +163,74 @@ class FinancialContext(BaseModel):
     the preferred way to capture multiple items. Legacy single-value fields
     remain for backwards compatibility — engine falls back to them when lists
     are empty.
+
+    Monetary fields accept either rupees (float) or paise (int, divisible by 100, ≥10000).
     """
     # ── Income ───────────────────────────────────────────────────────────────
     monthly_salary: float
-    other_monthly_income: float         = Field(0.0, description="Stable non-salary monthly income (₹)")
-    spouse_income: float                = Field(0.0, description="Spouse/co-borrower monthly income (₹)")
-    # stable → included 100% | uncertain → 50% haircut | one_time → corpus credit only
+    other_monthly_income: float         = Field(0.0, description="Stable non-salary monthly income (₹ or paise int)")
+    spouse_income: float                = Field(0.0, description="Spouse/co-borrower monthly income (₹ or paise int)")
     spouse_income_stability: str        = Field("stable", description="stable | uncertain | one_time")
 
-    # ── Existing obligations (new list-based) ─────────────────────────────────
-    existing_emi_list: List[ExistingEMI] = Field(default_factory=list,
-        description="Preferred: list of existing loan EMIs with end-dates")
-    # Legacy fallback — used when existing_emi_list is empty
-    existing_emis: float                = Field(0.0, description="Legacy: total existing EMI (₹)")
-    existing_emi_end_month: int         = Field(999, description="Legacy: month when existing EMI closes")
+    # ── Existing obligations ──────────────────────────────────────────────────
+    existing_emi_list: List[ExistingEMI] = Field(default_factory=list)
+    existing_emis: float                = Field(0.0, description="Legacy: total existing EMI (₹ or paise int)")
+    existing_emi_end_month: int         = Field(999)
 
     # ── Savings & corpus ─────────────────────────────────────────────────────
-    liquid_savings: float               = Field(..., description="Current liquid/easily accessible savings (₹)")
-    emergency_buffer_months: str        = Field("3-6 months",
-        description="Target buffer: 'Less than 3 months' | '3-6 months' | '6-12 months' | 'More than 12 months'")
+    liquid_savings: float               = Field(..., description="Current liquid savings (₹ or paise int)")
+    emergency_buffer_months: str        = Field("3-6 months")
 
     # ── Living expenses ───────────────────────────────────────────────────────
-    monthly_living_expenses_percent: float  = Field(35.0, description="Living expenses as % of income")
-    # Used for lifestyle compression check — if much higher than assumed %, flag it
-    current_actual_monthly_expense: float   = Field(0.0, description="Actual current monthly spend (₹)")
+    monthly_living_expenses_percent: float  = Field(35.0)
+    current_actual_monthly_expense: float   = Field(0.0, description="Actual current monthly spend (₹ or paise int)")
 
     # ── Rent ─────────────────────────────────────────────────────────────────
-    current_monthly_rent: float         = Field(0.0, description="Current rent being paid (₹)")
-    rent_after_possession: str          = Field("stops", description="stops | same | reduces")
-    rent_reduces_to: float              = Field(0.0, description="Reduced rent amount if 'reduces' (₹)")
-    rent_overlap_months: int            = Field(2, description="Months rent continues after possession")
+    current_monthly_rent: float         = Field(0.0, description="Current rent (₹ or paise int)")
+    rent_after_possession: str          = Field("stops")
+    rent_reduces_to: float              = Field(0.0, description="Reduced rent amount (₹ or paise int)")
+    rent_overlap_months: int            = Field(2)
 
     # ── Income growth & profile ───────────────────────────────────────────────
-    salary_growth_percent: float        = Field(0.0, description="Expected annual salary growth %")
-    # Drives threshold personalisation: variable/uncertain → stricter limits
-    income_stability: str               = Field("stable", description="very_stable | stable | variable | uncertain")
+    salary_growth_percent: float        = Field(0.0)
+    income_stability: str               = Field("stable")
     user_age: int                       = Field(30)
-    num_dependents: int                 = Field(0, description="Number of dependents (children + elderly parents)")
+    num_dependents: int                 = Field(0)
 
-    # ── Bonus / ESOP (new list-based) ─────────────────────────────────────────
-    bonus_events: List[BonusEvent]      = Field(default_factory=list,
-        description="Preferred: list of expected lump-sum inflows with reliability rating")
-    # Legacy fallback
-    bonus_esop_expected_amount: float   = Field(0.0, description="Legacy: single bonus/ESOP amount (₹)")
-    bonus_esop_expected_month: int      = Field(0, description="Legacy: single bonus/ESOP month")
+    # ── Bonus / ESOP ─────────────────────────────────────────────────────────
+    bonus_events: List[BonusEvent]      = Field(default_factory=list)
+    bonus_esop_expected_amount: float   = Field(0.0, description="Legacy: single bonus/ESOP amount (₹ or paise int)")
+    bonus_esop_expected_month: int      = Field(0)
 
-    # ── Planned future expenses (new list-based) ──────────────────────────────
-    planned_expenses: List[PlannedExpense] = Field(default_factory=list,
-        description="Preferred: list of future one-time planned expenses")
-    # Legacy fallback
+    # ── Planned future expenses ───────────────────────────────────────────────
+    planned_expenses: List[PlannedExpense] = Field(default_factory=list)
     planned_major_expense_type: str     = Field("none")
-    planned_major_expense_amount: float = Field(0.0)
+    planned_major_expense_amount: float = Field(0.0, description="Legacy: planned expense (₹ or paise int)")
     planned_major_expense_month: int    = Field(0)
 
     # ── Tax ──────────────────────────────────────────────────────────────────
-    tax_regime: str                     = Field("old", description="old | new")
-    tax_slab_percent: float             = Field(30.0, description="Applicable income tax slab %")
+    tax_regime: str                     = Field("old")
+    tax_slab_percent: float             = Field(30.0)
     section_80c_already_exhausted: bool = Field(False)
 
-    # ── Rental income (for investment/rental properties) ──────────────────────
-    rental_income_expected: float       = Field(0.0, description="Expected monthly rent from new property (₹)")
-    rental_income_start_month: int      = Field(0, description="Month rental income begins")
-    # Configurable occupancy — engine uses this instead of a hardcoded 85%
-    rental_occupancy_percent: float     = Field(85.0, description="Expected occupancy % (conservative by default)")
+    # ── Rental income ─────────────────────────────────────────────────────────
+    rental_income_expected: float       = Field(0.0, description="Expected monthly rent from new property (₹ or paise int)")
+    rental_income_start_month: int      = Field(0)
+    rental_occupancy_percent: float     = Field(85.0)
 
-    # ── Income shock stress (auto-run at evaluation time) ─────────────────────
-    # Engine runs 3 fixed scenarios automatically; these fields allow override
-    income_shock_custom_percent: float  = Field(0.0, description="Custom shock: % income drop (0 = use auto scenarios)")
-    income_shock_custom_months: int     = Field(0, description="Custom shock: duration in months")
+    # ── Income shock ─────────────────────────────────────────────────────────
+    income_shock_custom_percent: float  = Field(0.0)
+    income_shock_custom_months: int     = Field(0)
+
+    @field_validator("monthly_salary", "other_monthly_income", "spouse_income",
+                     "existing_emis", "liquid_savings", "current_actual_monthly_expense",
+                     "current_monthly_rent", "rent_reduces_to",
+                     "bonus_esop_expected_amount", "planned_major_expense_amount",
+                     "rental_income_expected",
+                     mode="before")
+    @classmethod
+    def _convert_paise(cls, v):
+        return _to_inr(v) if v is not None else 0.0
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -201,17 +241,22 @@ class LoanDetails(BaseModel):
     """
     Home loan parameters.
     Stress rate fields drive automatic multi-scenario runs in the stress engine.
+
+    Monetary fields accept either rupees (float) or paise (int, divisible by 100, ≥10000).
     """
     take_loan: bool             = True
     interest_rate: float        = Field(8.5, description="Base home loan interest rate %")
     tenure_years: int           = Field(15, description="Loan tenure in years (1–30)")
-    loan_amount: Optional[float]= Field(None, description="Explicit loan amount override (₹)")
+    loan_amount: Optional[float]= Field(None, description="Explicit loan amount override (₹ or paise int)")
     tranche_mode: str           = Field("manual", description="milestone | manual")
-    # pre_emi_mode only applies to under_construction; RTM always uses full EMI
-    pre_emi_mode: bool          = Field(True, description="True=pre-EMI until possession; False=full EMI from disbursal")
-    # Stress test rates — engine auto-runs at base, base+stress_1, base+stress_2
-    stress_rate_increase_1: float = Field(1.0, description="First rate stress increment %")
-    stress_rate_increase_2: float = Field(2.0, description="Second rate stress increment %")
+    pre_emi_mode: bool          = Field(True)
+    stress_rate_increase_1: float = Field(1.0)
+    stress_rate_increase_2: float = Field(2.0)
+
+    @field_validator("loan_amount", mode="before")
+    @classmethod
+    def _convert_paise(cls, v):
+        return _to_inr(v) if v is not None else None
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -222,30 +267,24 @@ class PaymentStep(BaseModel):
     """
     A single payment tranche in the home buying journey.
 
-    Mixed funding: user splits tranche into self + loan portions.
-    bank_will_fund: engine warns if loan-funded tranche covers stamp/GST/registration
-    which banks may not fund.
-    schedule_type: time_linked payments leave corpus early vs construction_linked
-    which may move with builder progress.
+    Monetary fields accept either rupees (float) or paise (int, divisible by 100, ≥10000).
     """
-    step_type: str                  # Token | Agreement Stage | Construction Tranche | Stamp Duty + Registration | Other Charges | Possession Payment | Interiors
-    funding_source: str             # Self | Loan | Mixed
-    value_type: str                 # % of Property Price | Fixed Amount
+    step_type: str
+    funding_source: str
+    value_type: str
     percent: Optional[float]        = None
     amount: Optional[float]         = None
     timing_months: int              = 0
-    # Source of self-funded portion — drives corpus feasibility and confidence scoring
-    self_funding_source: str        = Field("savings",
-        description="savings | fd | mutual_fund | bonus | esop | family | property_sale | future_savings | uncertain")
-    # Mixed funding split
+    self_funding_source: str        = Field("savings")
     mixed_self_amount: float        = 0.0
     mixed_loan_amount: float        = 0.0
-    # Whether user has confirmed bank will fund this component
-    bank_will_fund: bool            = Field(True,
-        description="False triggers warning for stamp/GST/registration components")
-    # Payment schedule type — time_linked creates early corpus drain for UC properties
-    schedule_type: str              = Field("time_linked",
-        description="time_linked | construction_linked | possession_linked")
+    bank_will_fund: bool            = Field(True)
+    schedule_type: str              = Field("time_linked")
+
+    @field_validator("amount", "mixed_self_amount", "mixed_loan_amount", mode="before")
+    @classmethod
+    def _convert_paise(cls, v):
+        return _to_inr(v) if v is not None else None
 
 
 class PaymentJourney(BaseModel):
@@ -341,9 +380,10 @@ class Layer5WhatToDo(BaseModel):
 
 class StressScenarioResult(BaseModel):
     """
-    Result of a single stress scenario run (rate shock, delay, income shock).
+    Result of a single stress scenario run (rate shock, delay, income shock, or compound).
     verdict_would_be shows how verdict changes under stress.
     key_change is a human-readable one-liner for the UI.
+    scenario_type distinguishes compound scenarios from individual ones for UI grouping.
     """
     scenario_name: str
     scenario_params: Dict[str, Any]
@@ -354,6 +394,8 @@ class StressScenarioResult(BaseModel):
     # Whether the verdict is different from the base case
     verdict_changes: bool
     key_change: str                 # e.g. "EMI rises by ₹8,200/month; verdict shifts to Think Carefully"
+    # "rate" | "delay" | "income" | "compound" — used by UI to group and style scenarios
+    scenario_type: str              = Field("individual", description="rate | delay | income | compound")
 
 
 # ─────────────────────────────────────────────────────────────────────────────

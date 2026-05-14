@@ -5,12 +5,24 @@ Runs multiple what-if scenarios on top of the base evaluation:
   1. Interest rate stress (+1%, +2%) — item 13
   2. Possession delay (+6m, +12m)    — item 14
   3. Income shock (3 fixed scenarios) — item 48
+  4. Compound stress (income shock + rate increase simultaneously) — item 50
 
 Design principles:
   - Each scenario is an isolated engine re-run with a mutated copy of the request.
   - Pure functions: no shared state, safe for concurrent cloud execution.
   - Results carry human-readable one-liners for direct UI rendering.
   - Verdict comparison: shows whether base verdict would change under stress.
+
+Compound scenario rationale:
+  Real-world crises rarely arrive alone. A job loss often coincides with a rate
+  hike cycle (RBI tightening during inflation). Running each stressor independently
+  understates the true tail risk. The compound scenario answers:
+  "What if my income drops AND my EMI rises at the same time?"
+
+  Implementation: both mutations are applied to the same deep-copied request before
+  the engine re-run. The income reduction is permanent across the simulation (worst
+  case), while the rate increase is structural (permanent). This is intentionally
+  conservative — it represents the scenario where both shocks persist.
 """
 
 from __future__ import annotations
@@ -86,6 +98,7 @@ def run_rate_stress(
             f"EMI rises by ₹{emi_increase:,.0f}/month at {req.loan_details.interest_rate + rate_bump:.1f}% rate"
             + (f"; verdict shifts to {verdict}" if verdict != base_verdict else "; verdict unchanged")
         ),
+        scenario_type="rate",
     )
 
 
@@ -137,6 +150,7 @@ def run_possession_delay(
             f"over {extra_delay_months} additional months"
             + (f"; verdict shifts to {verdict}" if verdict != base_verdict else "; verdict unchanged")
         ),
+        scenario_type="delay",
     )
 
 
@@ -207,6 +221,130 @@ def run_income_shock(
             f"emergency buffer survives ≈{min(buffer_survival, 999):.1f} months"
             + (f"; verdict shifts to {verdict}" if verdict != base_verdict else "; verdict unchanged")
         ),
+        scenario_type="income",
+    )
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Compound stress: income shock + rate increase simultaneously (item 50)
+# ─────────────────────────────────────────────────────────────────────────────
+
+def run_compound_stress(
+    req: EvaluationRequest,
+    base_verdict: VerdictEnum,
+    shock_percent: float,
+    shock_duration_months: int,
+    rate_bump: float,
+    scenario_label: str,
+) -> StressScenarioResult:
+    """
+    Compound scenario: income drops by shock_percent% AND interest rate rises by
+    rate_bump% simultaneously.
+
+    This models the realistic co-occurrence of:
+      - A job loss / income disruption (salary shock)
+      - An RBI rate hike cycle (EMI increase)
+
+    Both stressors are applied to the same deep-copied request before the engine
+    re-run. The income reduction is applied to salary + other_monthly_income
+    (spouse income is left untouched — it is a separate income stream).
+
+    The key_change message quantifies:
+      - Monthly EMI increase from the rate bump
+      - Monthly income lost from the shock
+      - Combined monthly cash-flow deterioration
+      - How many months the emergency buffer survives under the combined shock
+
+    Args:
+        req:                    Base evaluation request (not mutated).
+        base_verdict:           Verdict from the base (unstressed) run.
+        shock_percent:          Income drop as a percentage (e.g. 30 = 30% drop).
+        shock_duration_months:  Informational — how long the shock is expected to last.
+        rate_bump:              Interest rate increase in percentage points (e.g. 1.5).
+        scenario_label:         Human-readable name for the UI.
+
+    Returns:
+        StressScenarioResult with scenario_type="compound".
+    """
+    mutated = copy.deepcopy(req)
+
+    # ── Apply rate increase ───────────────────────────────────────────────────
+    mutated.loan_details.interest_rate += rate_bump
+
+    # ── Apply income shock ────────────────────────────────────────────────────
+    shock_factor = 1.0 - (shock_percent / 100.0)
+    original_salary = req.financial_context.monthly_salary
+    original_other  = req.financial_context.other_monthly_income
+
+    mutated.financial_context.monthly_salary       *= shock_factor
+    mutated.financial_context.other_monthly_income *= shock_factor
+    # Spouse income intentionally untouched — independent income stream
+
+    # ── Compute individual impact magnitudes for the key_change message ───────
+    # EMI delta from rate bump
+    base_loan = sum(
+        s.mixed_loan_amount if s.funding_source == "Mixed"
+        else (req.property_details.base_price * (s.percent or 0) / 100
+              if s.value_type == "% of Property Price" else (s.amount or 0))
+        for s in req.payment_journey.steps
+        if s.funding_source in ("Loan", "Mixed")
+    )
+    # Fall back to explicit loan_amount if no loan steps
+    if base_loan == 0 and req.loan_details.take_loan and req.loan_details.loan_amount:
+        base_loan = float(req.loan_details.loan_amount)
+
+    base_emi    = _emi(base_loan, req.loan_details.interest_rate, req.loan_details.tenure_years)
+    stress_emi  = _emi(base_loan, req.loan_details.interest_rate + rate_bump, req.loan_details.tenure_years)
+    emi_increase = stress_emi - base_emi
+
+    # Monthly income lost
+    income_lost_monthly = (original_salary + original_other) * (shock_percent / 100.0)
+
+    # Combined monthly cash-flow deterioration
+    combined_monthly_hit = emi_increase + income_lost_monthly
+
+    # ── Run the compound scenario ─────────────────────────────────────────────
+    verdict, worst_stress, worst_surplus, min_buffer = _quick_verdict(mutated)
+
+    # ── Buffer survival under compound shock ──────────────────────────────────
+    # How many months can the emergency buffer absorb the combined monthly hit?
+    buffer_survival = (
+        req.financial_context.liquid_savings / combined_monthly_hit
+        if combined_monthly_hit > 0 else 999.0
+    )
+
+    # ── Verdict delta description ─────────────────────────────────────────────
+    verdict_suffix = (
+        f"; verdict shifts to {verdict}" if verdict != base_verdict else "; verdict unchanged"
+    )
+
+    key_change = (
+        f"Rate +{rate_bump:.1f}% raises EMI by ₹{emi_increase:,.0f}/month; "
+        f"income −{shock_percent:.0f}% cuts ₹{income_lost_monthly:,.0f}/month. "
+        f"Combined hit: ₹{combined_monthly_hit:,.0f}/month. "
+        f"Emergency buffer survives ≈{min(buffer_survival, 999):.1f} months under this dual shock"
+        + verdict_suffix
+    )
+
+    return StressScenarioResult(
+        scenario_name=scenario_label,
+        scenario_params={
+            "shock_percent":         shock_percent,
+            "shock_duration_months": shock_duration_months,
+            "rate_bump_percent":     rate_bump,
+            "new_rate":              req.loan_details.interest_rate + rate_bump,
+            "emi_increase":          round(emi_increase, 0),
+            "income_lost_monthly":   round(income_lost_monthly, 0),
+            "combined_monthly_hit":  round(combined_monthly_hit, 0),
+            "buffer_survival_months": round(min(buffer_survival, 999), 1),
+            "scenario_type":         "compound",
+        },
+        worst_stress_ratio=round(worst_stress, 4),
+        worst_surplus=round(worst_surplus, 0),
+        buffer_at_worst=round(min_buffer, 1),
+        verdict_would_be=verdict,
+        verdict_changes=verdict != base_verdict,
+        key_change=key_change,
     )
 
 
@@ -222,10 +360,12 @@ def run_all_scenarios(
     Run all standard stress scenarios and return results list.
 
     Standard scenarios:
-      Rate stress: +1%, +2%
-      Delay stress: +6m, +12m (UC only)
-      Income shock: −20%/6m, −30%/6m, 0% primary/3m
+      Rate stress:    +1%, +2%
+      Delay stress:   +6m, +12m (UC only)
+      Income shock:   −20%/6m, −30%/6m, 0% primary/3m
+      Compound:       (−20% income + rate +1%), (−30% income + rate +2%)
 
+    Compound scenarios run last so the UI can group them separately.
     This function is idempotent and stateless — safe for parallel cloud execution.
     """
     results: List[StressScenarioResult] = []
@@ -253,6 +393,25 @@ def run_all_scenarios(
             fc.income_shock_custom_percent,
             fc.income_shock_custom_months,
             f"Custom: Income Drop −{fc.income_shock_custom_percent:.0f}% for {fc.income_shock_custom_months} months",
+        ))
+
+    # ── Compound scenarios: income shock + rate increase simultaneously ────────
+    if req.loan_details.take_loan:
+        # Moderate compound: −20% income + rate +1%
+        results.append(run_compound_stress(
+            req, base_verdict,
+            shock_percent=20,
+            shock_duration_months=6,
+            rate_bump=req.loan_details.stress_rate_increase_1,
+            scenario_label=f"Compound: Income −20% + Rate +{req.loan_details.stress_rate_increase_1:.0f}%",
+        ))
+        # Severe compound: −30% income + rate +2%
+        results.append(run_compound_stress(
+            req, base_verdict,
+            shock_percent=30,
+            shock_duration_months=6,
+            rate_bump=req.loan_details.stress_rate_increase_2,
+            scenario_label=f"Compound: Income −30% + Rate +{req.loan_details.stress_rate_increase_2:.0f}%",
         ))
 
     return results
