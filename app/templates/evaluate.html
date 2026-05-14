@@ -565,6 +565,21 @@
                                 <option value="manual">Manual (I will add Loan steps in Payment Journey)</option>
                             </select>
                         </div>
+                        <div id="bank-type-wrap" class="md:col-span-2">
+                            <label class="input-label">Bank / Lender Type</label>
+                            <select name="bank_type" class="input-field" id="bank_type_select" onchange="updateMilestoneTrancheUI()">
+                                <option value="nationalised" selected>Nationalised Bank (SBI, PNB, BOB, Canara) — 6 tranches</option>
+                                <option value="private">Private Bank (HDFC, ICICI, Axis, Kotak) — 4 tranches</option>
+                                <option value="hfc">Housing Finance Co (LIC HFL, Bajaj, PNB Housing) — 5 tranches</option>
+                                <option value="custom">Custom (specify number of tranches)</option>
+                            </select>
+                            <p class="text-xs text-gray-500 mt-2">Different lenders disburse in different numbers of tranches. This affects pre-EMI build-up timing.</p>
+                        </div>
+                        <div id="custom-tranche-count-wrap" class="hidden">
+                            <label class="input-label">Number of Tranches</label>
+                            <input type="number" name="tranche_count" id="tranche_count_input" value="6" min="3" max="10" class="input-field" onchange="updateMilestoneTrancheUI()">
+                            <p class="text-xs text-gray-500 mt-2">Loan will be evenly distributed across this many tranches (3–10).</p>
+                        </div>
                         <div class="md:col-span-2">
                             <label class="input-label">Desired Loan Amount (₹)</label>
                             <input type="number" name="loan_amount" value="10000000" class="input-field">
@@ -774,25 +789,81 @@
         }
     }
 
+    // Bank-type tranche schedules (mirrors backend _BANK_TRANCHE_SCHEDULES)
+    const BANK_SCHEDULES = {
+        nationalised: [
+            { label: 'Booking / Agreement',    timingPct: 0.00, pct: 10 },
+            { label: 'Foundation',             timingPct: 0.17, pct: 15 },
+            { label: 'Plinth Level',           timingPct: 0.33, pct: 15 },
+            { label: 'Slab / Roof',            timingPct: 0.50, pct: 20 },
+            { label: 'Brickwork / Plaster',    timingPct: 0.67, pct: 20 },
+            { label: 'Finishing / Possession', timingPct: 1.00, pct: 20 },
+        ],
+        private: [
+            { label: 'Booking / Agreement',    timingPct: 0.00, pct: 15 },
+            { label: 'Structure Complete',     timingPct: 0.40, pct: 30 },
+            { label: 'Finishing Stage',        timingPct: 0.70, pct: 30 },
+            { label: 'Possession',             timingPct: 1.00, pct: 25 },
+        ],
+        hfc: [
+            { label: 'Booking / Agreement',    timingPct: 0.00, pct: 10 },
+            { label: 'Foundation',             timingPct: 0.20, pct: 20 },
+            { label: 'Slab / Roof',            timingPct: 0.45, pct: 25 },
+            { label: 'Finishing Stage',        timingPct: 0.70, pct: 25 },
+            { label: 'Possession',             timingPct: 1.00, pct: 20 },
+        ],
+    };
+
     function milestoneSchedule(possessionMonths) {
         const m = Math.max(1, parseInt(possessionMonths || '24'));
-        return [
-            { label: 'Booking / Agreement', month: 0, pct: 10 },
-            { label: 'Foundation', month: Math.round(m * 0.17), pct: 15 },
-            { label: 'Plinth Level', month: Math.round(m * 0.33), pct: 15 },
-            { label: 'Slab / Roof', month: Math.round(m * 0.50), pct: 20 },
-            { label: 'Brickwork / Plaster', month: Math.round(m * 0.67), pct: 20 },
-            { label: 'Finishing / Possession', month: m, pct: 20 },
-        ];
+        const bankType = document.getElementById('bank_type_select')?.value || 'nationalised';
+        const trancheCountInput = document.getElementById('tranche_count_input');
+
+        // Custom tranche count — evenly distributed
+        if (bankType === 'custom' && trancheCountInput) {
+            const n = Math.max(3, Math.min(10, parseInt(trancheCountInput.value) || 6));
+            const pctEach = +(100 / n).toFixed(1);
+            const schedule = [];
+            for (let i = 0; i < n; i++) {
+                const timing = i === 0 ? 0 : i / (n - 1);
+                schedule.push({
+                    label: i === 0 ? 'Booking' : i === n-1 ? 'Possession' : `Tranche ${i+1}`,
+                    month: Math.round(m * timing),
+                    pct: i === n-1 ? +(100 - pctEach * (n-1)).toFixed(1) : pctEach, // last tranche absorbs rounding
+                });
+            }
+            return schedule;
+        }
+
+        // Bank-type schedule
+        const schedule = BANK_SCHEDULES[bankType] || BANK_SCHEDULES.nationalised;
+        return schedule.map(s => ({
+            label: s.label,
+            month: Math.round(m * s.timingPct),
+            pct: s.pct,
+        }));
     }
 
     function updateMilestoneTrancheUI() {
         const wrap = document.getElementById('milestone-tranche-wrap');
         const table = document.getElementById('milestone-tranche-table');
+        const bankTypeWrap = document.getElementById('bank-type-wrap');
+        const customCountWrap = document.getElementById('custom-tranche-count-wrap');
         if (!wrap || !table) return;
 
         const takeLoan = document.getElementsByName('take_loan')[0]?.value === 'true';
         const trancheMode = document.getElementsByName('tranche_mode')[0]?.value || 'milestone';
+        const bankType = document.getElementById('bank_type_select')?.value || 'nationalised';
+
+        // Show/hide bank type selector based on tranche mode
+        if (bankTypeWrap) {
+            bankTypeWrap.classList.toggle('hidden', trancheMode !== 'milestone' || !takeLoan || !isUnderConstruction());
+        }
+        // Show/hide custom tranche count
+        if (customCountWrap) {
+            customCountWrap.classList.toggle('hidden', bankType !== 'custom' || trancheMode !== 'milestone');
+        }
+
         if (!(takeLoan && isUnderConstruction()) || trancheMode !== 'milestone') {
             wrap.classList.add('hidden');
             table.innerHTML = '';
@@ -803,13 +874,21 @@
         const possessionMonths = parseInt(document.getElementsByName('possession_in_months')[0]?.value || '24');
         const fmt = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 });
 
-        const rows = milestoneSchedule(possessionMonths).map(r => {
+        const schedule = milestoneSchedule(possessionMonths);
+        const rows = schedule.map(r => {
             const amt = loanAmount > 0 ? (loanAmount * r.pct / 100) : 0;
             return `<div class="flex justify-between"><span class="text-gray-700">${r.label} (m${r.month})</span><span class="font-bold text-forest-900">${r.pct}% ${loanAmount > 0 ? `(${fmt.format(amt)})` : ''}</span></div>`;
         });
 
+        // Show bank type label
+        const bankLabel = bankType === 'custom'
+            ? `Custom (${schedule.length} tranches)`
+            : (bankType === 'nationalised' ? 'Nationalised Bank — 6 tranches'
+               : bankType === 'private' ? 'Private Bank — 4 tranches'
+               : 'HFC — 5 tranches');
+
         wrap.classList.remove('hidden');
-        table.innerHTML = rows.join('');
+        table.innerHTML = `<p class="text-[10px] font-bold text-forest-700 uppercase tracking-widest mb-3">${bankLabel}</p>` + rows.join('');
     }
 
     function onPropertyTypeChange() {
@@ -1191,7 +1270,9 @@
                 interest_rate: parseFloat(fd.get('interest_rate') || '8.5'),
                 tenure_years: parseInt(fd.get('tenure_years') || '15'),
                 tranche_mode: (fd.get('property_type') === 'under_construction') ? trancheMode : 'manual',
-                pre_emi_mode: fd.get('pre_emi_mode') !== 'false'
+                pre_emi_mode: fd.get('pre_emi_mode') !== 'false',
+                bank_type: fd.get('bank_type') || 'nationalised',
+                tranche_count: fd.get('bank_type') === 'custom' ? parseInt(fd.get('tranche_count') || '6') : null,
             },
             payment_journey: {
                 steps: paymentSteps.map(s => ({
