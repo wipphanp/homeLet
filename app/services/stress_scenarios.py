@@ -345,6 +345,7 @@ def run_compound_stress(
         verdict_would_be=verdict,
         verdict_changes=verdict != base_verdict,
         key_change=key_change,
+        scenario_type="compound",
     )
 
 

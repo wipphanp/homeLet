@@ -141,6 +141,9 @@ class PropertyDetails(BaseModel):
     post_possession_property_tax_monthly: float     = Field(0.0, description="Property tax spread monthly (₹ or paise int)")
     purpose: str                                    = Field("self_use", description="self_use | investment | upgrade | second_home | family | rental_income | emotional")
     expected_price_appreciation_percent: float      = Field(5.0, description="Expected annual property price appreciation %")
+    # TDS under Section 194-IA: buyer must deduct 1% on properties > ₹50L
+    include_tds: bool                               = Field(True, description="Include TDS (1% of base price) in cost calculation. Mandatory for properties > ₹50L.")
+    tds_rate_percent: float                         = Field(1.0, description="TDS rate under Section 194-IA (%)")
 
     @field_validator("base_price", "other_charges", "registration_fee",
                      "interiors_custom_amount", "post_possession_maintenance_monthly",
@@ -221,6 +224,11 @@ class FinancialContext(BaseModel):
     # ── Income shock ─────────────────────────────────────────────────────────
     income_shock_custom_percent: float  = Field(0.0)
     income_shock_custom_months: int     = Field(0)
+
+    # ── Living expense inflation ──────────────────────────────────────────────
+    living_expense_inflation_percent: float = Field(6.0,
+        description="Annual inflation rate on living expenses (%). Default 6%. "
+                    "Applied monthly in the simulation so expenses grow realistically over time.")
 
     @field_validator("monthly_salary", "other_monthly_income", "spouse_income",
                      "existing_emis", "liquid_savings", "current_actual_monthly_expense",

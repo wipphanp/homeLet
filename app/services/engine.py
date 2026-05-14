@@ -334,6 +334,13 @@ def _build_one_time_maps(
         interiors_month = possession_sim_m + td.interiors_months_after_possession
         one_time[interiors_month] = one_time.get(interiors_month, 0.0) + interiors
 
+    # TDS under Section 194-IA: 1% of base price for properties > ₹50L
+    # This is a self-funded cash outflow at booking (month 0) — buyer deposits with govt
+    if pd.base_price > 5_000_000 and getattr(pd, 'include_tds', True):
+        tds_rate = getattr(pd, 'tds_rate_percent', 1.0)
+        tds_amount = pd.base_price * (tds_rate / 100)
+        one_time[0] = one_time.get(0, 0.0) + tds_amount
+
     return one_time, loan_disb
 
 
@@ -489,8 +496,12 @@ def build_phase_journey(
             if maint == 0.0 and pd_det.carpet_area_sqft:
                 maint = _maintenance_estimate(pd_det.carpet_area_sqft, pd_det.interiors_mode)
 
-        # ── Living expenses ───────────────────────────────────────────────────
-        living = income * (fc.monthly_living_expenses_percent / 100)
+        # ── Living expenses (with inflation) ─────────────────────────────────────
+        # Living expenses grow with inflation — not tied to salary growth.
+        # This prevents false comfort: salary may grow 8% but expenses grow 6%.
+        expense_inflation_factor = (1 + fc.living_expense_inflation_percent / 100) ** (m / 12)
+        base_living = (fc.monthly_salary + fc.other_monthly_income) * (fc.monthly_living_expenses_percent / 100)
+        living = base_living * expense_inflation_factor
 
         # ── One-time corpus events ─────────────────────────────────────────────
         one_time_out = one_time.get(m, 0.0) + planned_expenses.get(m, 0.0)
