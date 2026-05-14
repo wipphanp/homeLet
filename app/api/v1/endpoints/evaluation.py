@@ -506,23 +506,51 @@ async def advise(request: AdvisoryRequest):
     try:
         answer = _rule_based_advisor(request.question, request.result_summary)
 
-        # Generate contextual follow-up suggestions based on verdict
+        # Generate context-sensitive follow-up suggestions based on the question asked
+        # and the result data — short, precise, no typing needed
         verdict = request.result_summary.get("verdict", "")
         ls = request.result_summary.get("loan_summary") or {}
         buf = ls.get("emergency_buffer_remaining_months", 999)
         foir = ls.get("foir", 0)
+        q = request.question.lower()
 
         suggestions = []
-        if verdict in ("Think Carefully", "Reconsider"):
-            suggestions.append("What should I do to improve my verdict?")
-            suggestions.append("How much more down payment do I need?")
-        if buf < 6:
-            suggestions.append("How can I improve my emergency buffer?")
-        if foir > 45:
-            suggestions.append("What happens if interest rates rise by 2%?")
-        suggestions.append("What is my true total cost including all charges?")
-        suggestions.append("How does the rent+EMI overlap affect my cash flow?")
-        suggestions.append("What are the income shock scenarios for my plan?")
+
+        # Based on what was just asked, suggest the logical next question
+        if any(w in q for w in ["emi", "loan", "rate"]):
+            suggestions.append("What if rates rise by 2%?")
+            suggestions.append("How tight is my FOIR?")
+            suggestions.append("Show my cost breakdown")
+        elif any(w in q for w in ["buffer", "saving", "corpus"]):
+            suggestions.append("What if I lose my job for 3 months?")
+            suggestions.append("How much buffer do I need?")
+            suggestions.append("What should I fix first?")
+        elif any(w in q for w in ["rent", "overlap"]):
+            suggestions.append("How much can I save by reducing overlap?")
+            suggestions.append("What is my worst month?")
+            suggestions.append("Show my EMI details")
+        elif any(w in q for w in ["recommend", "improve", "fix"]):
+            suggestions.append("How much more down payment?")
+            suggestions.append("What if I extend tenure?")
+            suggestions.append("Show income shock scenarios")
+        elif any(w in q for w in ["cost", "total", "breakdown"]):
+            suggestions.append("What is my EMI?")
+            suggestions.append("How safe is my buffer?")
+            suggestions.append("What should I do to improve?")
+        elif any(w in q for w in ["income", "shock", "job"]):
+            suggestions.append("How long can my buffer survive?")
+            suggestions.append("What if rates also rise?")
+            suggestions.append("What should I fix first?")
+        else:
+            # Default context-sensitive suggestions
+            if verdict in ("Think Carefully", "Reconsider"):
+                suggestions.append("What should I fix first?")
+                suggestions.append("How much more down payment?")
+                suggestions.append("What is my worst month?")
+            else:
+                suggestions.append("What if rates rise by 2%?")
+                suggestions.append("Show my cost breakdown")
+                suggestions.append("What if I lose my job?")
 
         return {
             "answer": answer,

@@ -354,7 +354,7 @@ def _build_five_layers(
       Stable  → post rent-overlap
     """
     # Layer 1
-    l1 = Layer1Verdict(verdict=verdict, one_line_reason=explanation[:200])
+    l1 = Layer1Verdict(verdict=verdict, one_line_reason=explanation)
 
     # Layer 2
     l2 = Layer2PeakStress(

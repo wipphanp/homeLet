@@ -629,12 +629,37 @@ def determine_verdict(
     # ── Final verdict & explanation ────────────────────────────────────────────
     if reconsider_flags:
         verdict = VerdictEnum.RECONSIDER
-        main_issue = risks[0] if risks else "structural cash-flow risk"
-        explanation = (
-            f"Do not proceed in its current form — this home purchase creates financial stress "
-            f"that is difficult to manage. The primary concern: {main_issue} "
-            f"To make this viable, the changes listed below are required."
-        )
+        # Build a concise, meaningful explanation (not the full risk text)
+        if "negative_surplus" in reconsider_flags:
+            explanation = (
+                f"Do not proceed in current form. Your monthly outflow exceeds income by "
+                f"₹{abs(worst_surplus):,.0f} at the worst phase (month {worst_month}). "
+                f"This means you cannot service this home without going into debt each month. "
+                f"Reduce loan amount, increase down payment, or choose a lower-priced property."
+            )
+        elif "critical_buffer" in reconsider_flags:
+            explanation = (
+                f"Do not proceed in current form. Your emergency buffer falls below 1 month "
+                f"after key payments — leaving you dangerously exposed to any unexpected expense. "
+                f"Build a stronger corpus before booking, or reduce self-funded payment amounts."
+            )
+        elif "large_self_funding_gap" in reconsider_flags:
+            explanation = (
+                f"Do not proceed in current form. Your liquid savings cannot cover the planned "
+                f"self-funded payments — there is a ₹{self_funding_gap:,.0f} shortfall. "
+                f"Secure additional funds or restructure the payment schedule before booking."
+            )
+        elif "sustained_high_stress" in reconsider_flags:
+            explanation = (
+                f"Do not proceed in current form. Your cash flow remains severely stressed "
+                f"for {consecutive_stress} consecutive months — this is not a temporary spike "
+                f"but sustained financial strain. Restructure the loan or choose a lower-ticket property."
+            )
+        else:
+            explanation = (
+                "Do not proceed in current form. Multiple structural issues make this purchase "
+                "financially unsafe. Review the hard gates below for specific changes required."
+            )
     elif think_flags:
         verdict = VerdictEnum.THINK_CAREFULLY
         main_issue = risks[0] if risks else "cash-flow tightness in the worst phase"
