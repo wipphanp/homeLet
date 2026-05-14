@@ -2350,7 +2350,15 @@
     }
     function renderAdvisorSuggestions(suggestions) {
         const el = document.getElementById('advisor-suggestions'); if (!el || !suggestions || !suggestions.length) return;
-        el.innerHTML = suggestions.map(q => '<button type="button" onclick="askAdvisor(' + JSON.stringify(q) + ')" class="text-xs font-medium text-forest-700 border border-forest-200 bg-forest-50 hover:bg-forest-100 px-3 py-1.5 rounded-full transition-colors">' + q + '</button>').join('');
+        el.innerHTML = '';
+        suggestions.forEach(q => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'text-xs font-medium text-forest-700 border border-forest-200 bg-forest-50 hover:bg-forest-100 px-3 py-1.5 rounded-full transition-colors';
+            btn.textContent = q;
+            btn.addEventListener('click', () => askAdvisor(q));
+            el.appendChild(btn);
+        });
     }
     function askAdvisor(question) { const input = document.getElementById('advisor-input'); if (input) input.value = question; sendAdvisoryMessage(); }
     async function sendAdvisoryMessage() {
