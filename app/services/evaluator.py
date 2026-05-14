@@ -619,7 +619,38 @@ def evaluate(req: EvaluationRequest) -> EvaluationResult:
     )
 
     # ── 14. Legacy fields ─────────────────────────────────────────────────────
-    score_map = {VerdictEnum.GOOD_TO_GO: 85, VerdictEnum.THINK_CAREFULLY: 60, VerdictEnum.RECONSIDER: 30}
+    # Score: 0–100 based on actual metrics, not just verdict bucket
+    # Components:
+    #   - Stress ratio (40 pts): lower is better, 0.6→40, 1.0→0
+    #   - Surplus adequacy (25 pts): surplus vs min_safe_surplus
+    #   - Buffer health (20 pts): buffer months vs target
+    #   - Confidence (15 pts): High=15, Medium=10, Low=5
+    _worst_stress = max((p["stress_ratio"] for p in journey), default=1.0)
+    _min_surplus  = min((p["surplus"] for p in journey), default=0.0)
+    _min_buffer   = min((p["buffer_months"] for p in journey), default=0.0)
+
+    # Stress component: 40 pts. ratio 0.5→40, 0.7→30, 0.9→15, 1.0→5, >1.1→0
+    stress_score = max(0, min(40, 40 * (1.1 - _worst_stress) / 0.6))
+
+    # Surplus component: 25 pts. Based on surplus vs income*0.10
+    income_ref = fc.monthly_salary + fc.other_monthly_income
+    surplus_target = max(income_ref * 0.10, 15000)
+    if _min_surplus >= surplus_target:
+        surplus_score = 25.0
+    elif _min_surplus >= 0:
+        surplus_score = 25.0 * (_min_surplus / surplus_target)
+    else:
+        surplus_score = max(0, 10.0 * (1 + _min_surplus / surplus_target))
+
+    # Buffer component: 20 pts. 6+ months→20, 3→12, 1→5, <1→0
+    buffer_score = max(0, min(20, 20 * min(_min_buffer, 6) / 6))
+
+    # Confidence component: 15 pts
+    conf_score_pts = {"High": 15, "Medium": 10, "Low": 5}.get(conf_level, 10)
+
+    calculated_score = round(stress_score + surplus_score + buffer_score + conf_score_pts, 0)
+    calculated_score = max(5, min(98, calculated_score))  # clamp to 5–98
+
     cash_flow_series = [
         {"month": p["month"], "savings": p["liquid_corpus_remaining"], "outflow": p["one_time_payment"]}
         for p in journey
@@ -703,7 +734,7 @@ def evaluate(req: EvaluationRequest) -> EvaluationResult:
         recalculated_from_saved=req.analysis_id is not None,
         # Legacy
         cash_flow_series=cash_flow_series,
-        score=float(score_map[verdict]),
+        score=float(calculated_score),
         monthly_outflow_peak=peak_outflow,
         recommendations=recs_plain,
     )
